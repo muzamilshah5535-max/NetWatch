@@ -7,14 +7,13 @@ using System.Threading.Tasks;
 namespace NetWatch
 {
     /// <summary>
-    /// Best-effort hostname discovery. It never fabricates a friendly name:
-    /// DNS PTR is preferred, then the Windows NetBIOS name table is tried.
-    /// A null result means the host did not expose a resolvable name.
+    /// Best-effort hostname discovery. DNS PTR is preferred, then the
+    /// Windows NetBIOS name table is tried. No friendly name is fabricated.
     /// </summary>
     public static class DeviceNameResolver
     {
         private static readonly Regex NetbiosUniqueName = new Regex(
-            @"^\\s*([A-Za-z0-9][A-Za-z0-9._-]{0,14})\\s+<00>\\s+UNIQUE\\b",
+            @"^\s*([A-Za-z0-9][A-Za-z0-9._-]{0,14})\s+<00>\s+UNIQUE\b",
             RegexOptions.Compiled | RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
         public static string Resolve(string ipText)
@@ -48,7 +47,7 @@ namespace NetWatch
                 if (IPAddress.TryParse(host, out parsed))
                     return null;
 
-                if (host.Length > 253 || host.IndexOfAny(new[] { '\\r', '\\n', '\\t' }) >= 0)
+                if (host.Length > 253 || host.IndexOfAny(new[] { '\r', '\n', '\t' }) >= 0)
                     return null;
 
                 return host;
@@ -99,7 +98,6 @@ namespace NetWatch
             }
         }
 
-        // Kept internal so the offline regression test can cover real nbtstat output.
         internal static string ParseNetbiosName(string output)
         {
             if (String.IsNullOrWhiteSpace(output))
