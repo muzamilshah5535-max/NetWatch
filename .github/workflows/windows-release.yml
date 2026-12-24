@@ -112,8 +112,10 @@ jobs:
         run: |
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
           if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
-          $script = Join-Path $env:SOURCE_DIR 'installer\NetWatch.iss'
-          & $iscc $script
+          $script = Join-Path $env:GITHUB_WORKSPACE 'installer\NetWatch.iss'
+          $targetScript = Join-Path $env:SOURCE_DIR 'installer\NetWatch.iss'
+          Copy-Item -LiteralPath $script -Destination $targetScript -Force
+          & $iscc $targetScript
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
           $dist = Join-Path $env:SOURCE_DIR 'installer\dist'
           $setup = Join-Path $dist 'NetWatch-Setup.exe'
