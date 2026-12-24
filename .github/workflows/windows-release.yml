@@ -1,0 +1,164 @@
+name: NetWatch Windows installer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Reconstruct and verify source archive
+        shell: pwsh
+        run: |
+          $segments = @(
+            '.build-source/netwatch-source.zip.b64.part01',
+            '.build-source/netwatch-source.zip.b64.02',
+            '.build-source/netwatch-source.zip.b64.03',
+            '.build-source/netwatch-source.zip.b64.04a',
+            '.build-source/netwatch-source.zip.b64.04b',
+            '.build-source/netwatch-source.zip.b64.05',
+            '.build-source/netwatch-source.zip.b64.06',
+            '.build-source/netwatch-source.zip.b64.07',
+            '.build-source/netwatch-source.zip.b64.08'
+          )
+          $pieces = foreach ($segment in $segments) {
+            if (-not (Test-Path $segment)) { throw "Missing archive segment: $segment" }
+            (Get-Content -LiteralPath $segment -Raw).Trim()
+          }
+          $b64 = [string]::Concat($pieces)
+          if ($b64.Length -ne 45188) { throw "Unexpected Base64 length: $($b64.Length)" }
+          $bytes = [Convert]::FromBase64String($b64)
+          $archive = Join-Path $env:RUNNER_TEMP 'NetWatch_Windows10_v0.5.2_Source.zip'
+          [IO.File]::WriteAllBytes($archive, $bytes)
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = 'f3790c6e696ca06f467a87e872410b2dd51aa609594fd0a2c8d45dea6f6873b3'
+          if ($hash -ne $expected) { throw "Source ZIP SHA-256 mismatch. Expected $expected, got $hash" }
+          $extract = Join-Path $env:RUNNER_TEMP 'netwatch-source'
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
+          $source = Join-Path $extract 'NetWatch_Windows10_v0.5.2_Source'
+          if (-not (Test-Path (Join-Path $source 'src\NetWatch\NetWatch.csproj'))) {
+            throw 'WPF project file is missing from source archive.'
+          }
+          "SOURCE_DIR=$source" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "NETWATCH_EXTRACT=$extract" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Verified source archive SHA-256: $hash"
+
+      - name: Run C# DNS parser regression tests
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw 'Visual Studio locator (vswhere.exe) was not found.' }
+          $vs = & $vswhere -latest -products '*' -property installationPath
+          if (-not $vs) { throw 'Visual Studio Build Tools installation was not found.' }
+          $csc = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
+          if (-not (Test-Path $csc)) { throw "C# compiler not found: $csc" }
+          $testExe = Join-Path $env:RUNNER_TEMP 'DnsPacketParserTests.exe'
+          & $csc /nologo /langversion:7.3 /target:exe "/out:$testExe" /reference:System.dll /reference:System.Core.dll `
+            (Join-Path $env:SOURCE_DIR 'src\NetWatch\DnsMonitor.cs') `
+            (Join-Path $env:SOURCE_DIR 'src\NetWatch\DomainEvent.cs') `
+            (Join-Path $env:SOURCE_DIR 'tests\DnsPacketParserTests.cs')
+          if ($LASTEXITCODE -ne 0) { throw 'DNS parser regression test compilation failed.' }
+          & $testExe
+          if ($LASTEXITCODE -ne 0) { throw 'DNS parser regression tests failed.' }
+
+      - name: Build Windows WPF application
+        shell: pwsh
+        run: |
+          $project = Join-Path $env:SOURCE_DIR 'src\NetWatch\NetWatch.csproj'
+          msbuild $project /m /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw 'MSBuild failed.' }
+          $output = Join-Path $env:SOURCE_DIR 'src\NetWatch\bin\Release'
+          $exe = Join-Path $output 'NetWatch.exe'
+          if (-not (Test-Path $exe)) { throw 'MSBuild completed without producing NetWatch.exe.' }
+          Write-Host "Built executable: $exe"
+          $process = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 5
+          $process.Refresh()
+          if ($process.HasExited) { throw "NetWatch exited during startup smoke test (exit code $($process.ExitCode))." }
+          Stop-Process -Id $process.Id -Force
+          Write-Host 'Application startup smoke test passed.'
+
+      - name: Prepare installer payload
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:SOURCE_DIR 'src\NetWatch\bin\Release'
+          $payload = Join-Path $env:SOURCE_DIR 'installer\payload'
+          New-Item -ItemType Directory -Force -Path $payload | Out-Null
+          Get-ChildItem -LiteralPath $output -File | Where-Object {
+            $_.Name -eq 'NetWatch.exe' -or $_.Name -eq 'NetWatch.exe.config'
+          } | Copy-Item -Destination $payload -Force
+          if (-not (Test-Path (Join-Path $payload 'NetWatch.exe'))) { throw 'Installer payload is missing NetWatch.exe.' }
+          Copy-Item (Join-Path $env:SOURCE_DIR 'README.md') $payload -Force
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+
+      - name: Build installer and portable ZIP
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
+          $script = Join-Path $env:SOURCE_DIR 'installer\NetWatch.iss'
+          & $iscc $script
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+          $dist = Join-Path $env:SOURCE_DIR 'installer\dist'
+          $setup = Join-Path $dist 'NetWatch-Setup.exe'
+          if (-not (Test-Path $setup)) { throw 'NetWatch-Setup.exe was not generated.' }
+          $portable = Join-Path $dist 'NetWatch-Portable-v0.5.2.zip'
+          Compress-Archive -Path (Join-Path $env:SOURCE_DIR 'installer\payload\*') -DestinationPath $portable -Force
+          Write-Host "Installer: $setup"
+          Write-Host "Portable package: $portable"
+
+      - name: Test installer installation and uninstallation
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:SOURCE_DIR 'installer\dist\NetWatch-Setup.exe'
+          $process = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Silent installer returned exit code $($process.ExitCode)." }
+          $installed = Join-Path $env:ProgramFiles 'NetWatch\NetWatch.exe'
+          if (-not (Test-Path $installed)) { throw "Installed executable not found: $installed" }
+          $uninstaller = Join-Path $env:ProgramFiles 'NetWatch\unins000.exe'
+          if (-not (Test-Path $uninstaller)) { throw 'Uninstaller was not installed.' }
+          $remove = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "Silent uninstaller returned exit code $($remove.ExitCode)." }
+          if (Test-Path $installed) { throw 'Uninstaller did not remove the application executable.' }
+          Write-Host 'Install/uninstall smoke test passed.'
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetWatch-Windows-0.5.2
+          path: |
+            ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Setup.exe
+            ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Portable-v0.5.2.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dist = Join-Path $env:SOURCE_DIR 'installer\dist'
+          $tag = "v0.5.2-build.$env:GITHUB_RUN_NUMBER"
+          gh release create $tag `
+            (Join-Path $dist 'NetWatch-Setup.exe') `
+            (Join-Path $dist 'NetWatch-Portable-v0.5.2.zip') `
+            --title "NetWatch 0.5.2 build $env:GITHUB_RUN_NUMBER" `
+            --notes-file (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') `
+            --latest
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub Release publishing failed.' }
