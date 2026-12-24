@@ -62,6 +62,13 @@ $updateOld = @'
 '@
 $updateOld = $updateOld.Replace(([string][char]13 + [string][char]10), [string][char]10).TrimEnd()
 $method = @'
+            else if (timestamp > item.LastSeen)
+            {
+                item.LastSeen = timestamp;
+                DevicesGrid.Items.Refresh();
+            }
+        }
+
         private void ResolveDeviceNames()
         {
             // Name lookups run in the background so a slow or unreachable device
