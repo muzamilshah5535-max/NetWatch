@@ -9,11 +9,11 @@ Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\DeviceNameResolve
 
 $projectPath = Join-Path $source 'NetWatch.csproj'
 $project = [IO.File]::ReadAllText($projectPath)
-if ($project -notmatch '<Compile Include="DeviceNameResolver\.cs"\s*/>') {
+if (-not $project.Contains('<Compile Include="DeviceNameResolver.cs"/>')) {
     $project = $project.Replace(
         '<Compile Include="ArpScanner.cs"/>',
         '<Compile Include="ArpScanner.cs"/>' + [Environment]::NewLine + '    <Compile Include="DeviceNameResolver.cs"/>')
-    if ($project -notmatch '<Compile Include="DeviceNameResolver\.cs"\s*/>') {
+    if (-not $project.Contains('<Compile Include="DeviceNameResolver.cs"/>')) {
         throw 'Could not add DeviceNameResolver.cs to the project file.'
     }
 }
@@ -21,11 +21,11 @@ if ($project -notmatch '<Compile Include="DeviceNameResolver\.cs"\s*/>') {
 
 $mainPath = Join-Path $source 'MainWindow.xaml.cs'
 $main = [IO.File]::ReadAllText($mainPath).Replace(([string][char]13 + [string][char]10), [string][char]10)
-if ($main -notmatch 'using System\.Threading\.Tasks;') {
+if (-not $main.Contains('using System.Threading.Tasks;')) {
     $main = $main.Replace('using System.Windows.Threading;', 'using System.Windows.Threading;' + [string][char]10 + 'using System.Threading.Tasks;')
 }
 $fieldMarker = '        private readonly DomainEventStore _store = new DomainEventStore();'
-if ($main -notmatch '_nameLookupsInProgress') {
+if (-not $main.Contains('_nameLookupsInProgress')) {
     if (-not $main.Contains($fieldMarker)) { throw 'Could not find the DomainEventStore field in MainWindow.xaml.cs.' }
     $main = $main.Replace($fieldMarker, $fieldMarker + [string][char]10 + '        private readonly HashSet<string> _nameLookupsInProgress = new HashSet<string>(StringComparer.OrdinalIgnoreCase);')
 }
@@ -35,14 +35,16 @@ $refreshOld = @'
                 _devices.Add(d);
 
             UpdateCounts();
-'@.TrimEnd()
+'@
+$refreshOld = $refreshOld.TrimEnd()
 $refreshNew = @'
             foreach (var d in known.Values.OrderBy(x => x.IpAddress))
                 _devices.Add(d);
 
             ResolveDeviceNames();
             UpdateCounts();
-'@.TrimEnd()
+'@
+$refreshNew = $refreshNew.TrimEnd()
 if (-not $main.Contains('ResolveDeviceNames();')) {
     if (-not $main.Contains($refreshOld)) { throw 'Could not locate the RefreshDevices population block.' }
     $main = $main.Replace($refreshOld, $refreshNew)
@@ -57,7 +59,8 @@ $updateOld = @'
         }
 
         private void UpdateCounts()
-'@.TrimEnd()
+'@
+$updateOld = $updateOld.TrimEnd()
 $method = @'
         private void ResolveDeviceNames()
         {
@@ -96,8 +99,9 @@ $method = @'
         }
 
         private void UpdateCounts()
-'@.TrimEnd()
-if ($main -notmatch 'private void ResolveDeviceNames\(\)') {
+'@
+$method = $method.TrimEnd()
+if (-not $main.Contains('private void ResolveDeviceNames()')) {
     if (-not $main.Contains($updateOld)) { throw 'Could not locate the AddOrUpdateDevice end block.' }
     $main = $main.Replace($updateOld, $method)
 }
