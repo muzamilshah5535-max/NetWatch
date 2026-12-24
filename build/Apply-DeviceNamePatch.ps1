@@ -36,7 +36,7 @@ $refreshOld = @'
 
             UpdateCounts();
 '@
-$refreshOld = $refreshOld.TrimEnd()
+$refreshOld = $refreshOld.Replace(([string][char]13 + [string][char]10), [string][char]10).TrimEnd()
 $refreshNew = @'
             foreach (var d in known.Values.OrderBy(x => x.IpAddress))
                 _devices.Add(d);
@@ -44,7 +44,7 @@ $refreshNew = @'
             ResolveDeviceNames();
             UpdateCounts();
 '@
-$refreshNew = $refreshNew.TrimEnd()
+$refreshNew = $refreshNew.Replace(([string][char]13 + [string][char]10), [string][char]10).TrimEnd()
 if (-not $main.Contains('ResolveDeviceNames();')) {
     if (-not $main.Contains($refreshOld)) { throw 'Could not locate the RefreshDevices population block.' }
     $main = $main.Replace($refreshOld, $refreshNew)
@@ -60,7 +60,7 @@ $updateOld = @'
 
         private void UpdateCounts()
 '@
-$updateOld = $updateOld.TrimEnd()
+$updateOld = $updateOld.Replace(([string][char]13 + [string][char]10), [string][char]10).TrimEnd()
 $method = @'
         private void ResolveDeviceNames()
         {
@@ -100,7 +100,7 @@ $method = @'
 
         private void UpdateCounts()
 '@
-$method = $method.TrimEnd()
+$method = $method.Replace(([string][char]13 + [string][char]10), [string][char]10).TrimEnd()
 if (-not $main.Contains('private void ResolveDeviceNames()')) {
     if (-not $main.Contains($updateOld)) { throw 'Could not locate the AddOrUpdateDevice end block.' }
     $main = $main.Replace($updateOld, $method)
