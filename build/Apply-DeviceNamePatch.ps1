@@ -27,7 +27,7 @@ if (-not $main.Contains('using System.Threading.Tasks;')) {
 $fieldMarker = '        private readonly DomainEventStore _store = new DomainEventStore();'
 if (-not $main.Contains('_nameLookupsInProgress')) {
     if (-not $main.Contains($fieldMarker)) { throw 'Could not find the DomainEventStore field in MainWindow.xaml.cs.' }
-    $main = $main.Replace($fieldMarker, $fieldMarker + [string][char]10 + '        private readonly HashSet<string> _nameLookupsInProgress = new HashSet<string>(StringComparer.OrdinalIgnoreCase);')
+    $main = $main.Replace($fieldMarker, $fieldMarker + [string][char]10 + '        private readonly HashSet<string> _nameLookupsInProgress = new HashSet<string>(StringComparer.OrdinalIgnoreCase);' + [string][char]10 + '        private readonly HashSet<string> _nameLookupsAttempted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);')
 }
 
 $refreshOld = @'
@@ -41,6 +41,7 @@ $refreshNew = @'
             foreach (var d in known.Values.OrderBy(x => x.IpAddress))
                 _devices.Add(d);
 
+            _nameLookupsAttempted.Clear();
             ResolveDeviceNames();
             UpdateCounts();
 '@
@@ -77,6 +78,10 @@ $method = @'
                 String.IsNullOrWhiteSpace(d.DeviceName) ||
                 String.Equals(d.DeviceName, "Unknown", StringComparison.OrdinalIgnoreCase)).ToList())
             {
+                if (_nameLookupsInProgress.Contains(device.IpAddress))
+                    continue;
+                if (!_nameLookupsAttempted.Add(device.IpAddress))
+                    continue;
                 if (!_nameLookupsInProgress.Add(device.IpAddress))
                     continue;
 
@@ -121,12 +126,12 @@ $xaml = $xaml.Replace(
     'Entries are limited to the selected IPv4 subnet. NetWatch tries DNS reverse lookup and Windows NetBIOS to identify device names; some devices do not publish a name.')
 $xaml = $xaml.Replace(
     'NetWatch v0.5.1 includes a local DNS forwarding listener',
-    'NetWatch v0.5.3 includes best-effort device-name lookup using DNS PTR records and Windows NetBIOS, plus a local DNS forwarding listener')
-$xaml = $xaml.Replace('NetWatch v0.5.1 • DNS collection is opt-in', 'NetWatch v0.5.3 • DNS collection is opt-in')
+    'NetWatch v0.5.4 includes best-effort device-name lookup using DNS PTR records and Windows NetBIOS, plus a local DNS forwarding listener')
+$xaml = $xaml.Replace('NetWatch v0.5.1 • DNS collection is opt-in', 'NetWatch v0.5.4 • DNS collection is opt-in')
 [IO.File]::WriteAllText($xamlPath, $xaml, (New-Object System.Text.UTF8Encoding($false)))
 
 Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'installer\NetWatch.iss') -Destination (Join-Path $env:SOURCE_DIR 'installer\NetWatch.iss') -Force
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.3.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.3.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.4.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.4.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
 
-Write-Host 'Applied NetWatch v0.5.3 device-name enhancement.'
+Write-Host 'Applied NetWatch v0.5.4 device-name enhancement.'
