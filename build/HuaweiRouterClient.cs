@@ -217,7 +217,8 @@ namespace NetWatch
 
             foreach (string cookie in cookies)
             {
-                using (var response = Send(method, path, null, cookie))
+                using (var emptyContent = method == HttpMethod.Post ? new ByteArrayContent(new byte[0]) : null)
+                using (var response = Send(method, path, emptyContent, cookie))
                 {
                     string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                     if (response.IsSuccessStatusCode && !LooksLikeLoginPage(body) &&
@@ -245,6 +246,9 @@ namespace NetWatch
             {
                 request.Version = System.Net.HttpVersion.Version11;
                 if (content != null) request.Content = content;
+                if (path.EndsWith("GetLanUserDevInfo.asp", StringComparison.OrdinalIgnoreCase) &&
+                    request.Content != null)
+                    request.Content.Headers.TryAddWithoutValidation("Content-Type", "application/x-www-form-urlencoded");
                 if (!String.IsNullOrEmpty(cookie))
                     request.Headers.TryAddWithoutValidation("Cookie", cookie);
 
@@ -286,7 +290,7 @@ namespace NetWatch
             if (String.IsNullOrWhiteSpace(body))
                 return "The router returned an empty response body.";
             Match code = Regex.Match(body,
-                @"(?:ErrCode|errorCode|error)\\s*[:=]\\s*['"""]?(0x[0-9a-f]+)",
+                @"(?:ErrCode|errorCode|error)[^0-9a-zA-Z]*(0x[0-9a-f]+)",
                 RegexOptions.IgnoreCase);
             if (code.Success)
                 return "The router reported error code " + code.Groups[1].Value + ".";
