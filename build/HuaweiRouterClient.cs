@@ -19,7 +19,7 @@ namespace NetWatch
             @"GetRandCnt\s*\(\)\s*\{\s*return\s+'([0-9a-f]{32})'",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex SessionIdPattern = new Regex(
-            @"sid=([0-9a-f]{64})",
+            @"sid=([0-9a-f]{8,128})",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex DevicePattern = new Regex(
             @"new\s+USERDevice(?:New)?\s*\(([^)]*)\)",
@@ -63,7 +63,8 @@ namespace NetWatch
             var handler = new HttpClientHandler
             {
                 AllowAutoRedirect = false,
-                UseCookies = false
+                UseCookies = false,
+                UseProxy = false
             };
             _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12) };
         }
@@ -130,10 +131,12 @@ namespace NetWatch
 
         private void LoginWithRandCountEndpoint()
         {
-            const string preLoginCookie = "Cookie=body:english:id=-1";
             string token;
-            using (var emptyForm = new FormUrlEncodedContent(new Dictionary<string, string>()))
-            using (var response = Send(HttpMethod.Post, "/asp/GetRandCount.asp", emptyForm, preLoginCookie))
+            // Huawei's newer UI gets the one-time token without a cookie. The
+            // same HttpClient is deliberately used for the following /login.cgi
+            // request so its keep-alive connection can be reused.
+            using (var emptyContent = new ByteArrayContent(new byte[0]))
+            using (var response = Send(HttpMethod.Post, "/asp/GetRandCount.asp", emptyContent, null))
             {
                 string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 if (!response.IsSuccessStatusCode)
@@ -144,7 +147,13 @@ namespace NetWatch
 
             if (String.IsNullOrEmpty(token))
                 throw new InvalidOperationException("/asp/GetRandCount.asp did not return a valid login token.");
-            SubmitLogin(token, preLoginCookie, true);
+            SubmitLogin(token, BuildPreLoginCookie("english"), true);
+        }
+
+        internal static string BuildPreLoginCookie(string language)
+        {
+            string safeLanguage = String.IsNullOrWhiteSpace(language) ? "english" : language.Trim();
+            return "Cookie=body:Language:" + safeLanguage + ":id=-1";
         }
 
         private void LoginWithLegacyLoginPage()
@@ -178,10 +187,11 @@ namespace NetWatch
 
             IEnumerable<string> setCookies;
             int loginStatus;
+            string responseBody;
             using (var content = new FormUrlEncodedContent(fields))
             using (var response = Send(HttpMethod.Post, "/login.cgi", content, preLoginCookie))
             {
-                response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                responseBody = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 setCookies = response.Headers.Contains("Set-Cookie")
                     ? response.Headers.GetValues("Set-Cookie").ToArray()
                     : new string[0];
@@ -192,8 +202,9 @@ namespace NetWatch
             string sid = ParseSessionId(allCookies);
             string cookie = ParseSessionCookie(setCookies);
             if (String.IsNullOrEmpty(sid))
-                throw new InvalidOperationException("/login.cgi did not return a session cookie (HTTP " +
-                    loginStatus + "). The router may have rejected the account, login challenge, or firmware-specific form fields.");
+                throw new InvalidOperationException("/login.cgi returned HTTP " + loginStatus +
+                    " but no Huawei session cookie. " + ExtractLoginFailureHint(responseBody) +
+                    " The login request now uses the Huawei language pre-login cookie and same-client keep-alive flow.");
 
             _sid = sid;
             _sessionCookie = cookie;
@@ -232,12 +243,58 @@ namespace NetWatch
         {
             using (var request = new HttpRequestMessage(method, new Uri(_baseUri, path)))
             {
+                request.Version = System.Net.HttpVersion.Version11;
                 if (content != null) request.Content = content;
                 if (!String.IsNullOrEmpty(cookie))
                     request.Headers.TryAddWithoutValidation("Cookie", cookie);
-                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.6");
+
+                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.7");
+                request.Headers.TryAddWithoutValidation("Connection", "keep-alive");
+                request.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+
+                string origin = _baseUri.GetLeftPart(UriPartial.Authority);
+                if (path.Equals("/asp/GetRandCount.asp", StringComparison.OrdinalIgnoreCase))
+                {
+                    request.Headers.TryAddWithoutValidation("Referer", origin + "/");
+                    request.Headers.TryAddWithoutValidation("Origin", origin);
+                    request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+                    request.Headers.TryAddWithoutValidation("Accept", "*/*");
+                }
+                else if (path.Equals("/login.cgi", StringComparison.OrdinalIgnoreCase))
+                {
+                    request.Headers.TryAddWithoutValidation("Referer", origin + "/");
+                    request.Headers.TryAddWithoutValidation("Origin", origin);
+                    request.Headers.TryAddWithoutValidation("Upgrade-Insecure-Requests", "1");
+                    request.Headers.TryAddWithoutValidation("Cache-Control", "max-age=0");
+                    request.Headers.TryAddWithoutValidation("Accept",
+                        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+                }
+                else if (path.EndsWith("GetLanUserDevInfo.asp", StringComparison.OrdinalIgnoreCase))
+                {
+                    request.Headers.TryAddWithoutValidation("Referer", origin + "/CustomApp/mainpage.asp");
+                    request.Headers.TryAddWithoutValidation("Origin", origin);
+                    request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+                    request.Headers.TryAddWithoutValidation("Accept", "*/*");
+                }
+
                 return _http.SendAsync(request).GetAwaiter().GetResult();
             }
+        }
+
+        internal static string ExtractLoginFailureHint(string body)
+        {
+            if (String.IsNullOrWhiteSpace(body))
+                return "The router returned an empty response body.";
+            Match code = Regex.Match(body,
+                @"(?:ErrCode|errorCode|error)\\s*[:=]\\s*['"""]?(0x[0-9a-f]+)",
+                RegexOptions.IgnoreCase);
+            if (code.Success)
+                return "The router reported error code " + code.Groups[1].Value + ".";
+            if (body.IndexOf("password", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                body.IndexOf("username", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                body.IndexOf("login failed", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "The response contains a login/account failure message (the message text is not copied to avoid exposing session data).";
+            return "The router sent a normal HTTP response but did not issue a session cookie; this can indicate a firmware-specific challenge, a rejected account, or a temporary login lockout.";
         }
 
         private static bool LooksLikeLoginPage(string body)
