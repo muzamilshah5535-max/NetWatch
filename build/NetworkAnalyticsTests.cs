@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace NetWatch.Tests
+{
+    internal static class NetworkAnalyticsTests
+    {
+        private static int _passed;
+        private static int _failed;
+
+        private static void Check(string name, bool condition)
+        {
+            if (condition) _passed++;
+            else
+            {
+                _failed++;
+                Console.WriteLine("FAIL: " + name);
+            }
+        }
+
+        public static int Main(string[] args)
+        {
+            string path = Path.Combine(Path.GetTempPath(),
+                "NetWatch-Traffic-" + Guid.NewGuid().ToString("N") + ".csv");
+
+            try
+            {
+                DateTime now = new DateTime(2026, 12, 25, 10, 0, 0, DateTimeKind.Local);
+                var events = new[]
+                {
+                    new DomainEvent { Timestamp = now.AddMinutes(-10), DeviceIp = "192.168.100.11", Domain = "example.com", RecordType = "A" },
+                    new DomainEvent { Timestamp = now.AddMinutes(-9), DeviceIp = "192.168.100.11", Domain = "example.com", RecordType = "AAAA" },
+                    new DomainEvent { Timestamp = now.AddMinutes(-8), DeviceIp = "192.168.100.12", Domain = "example.net", RecordType = "A" },
+                    new DomainEvent { Timestamp = now.AddDays(-2), DeviceIp = "192.168.100.11", Domain = "old.example.org", RecordType = "A" }
+                };
+
+                var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "192.168.100.11", "OFFICE-PC" },
+                    { "192.168.100.12", "PHONE" }
+                };
+
+                List<DomainSummaryRecord> summaries = NetworkAnalytics.SummarizeDomains(events, names);
+                Check("domain summary groups the same device and domain", summaries.Count == 3 &&
+                    summaries.Any(x => x.DeviceIp == "192.168.100.11" &&
+                        x.Domain == "example.com" && x.RequestCount == 2));
+                Check("domain summary resolves device names", summaries.Any(x =>
+                    x.DeviceName == "OFFICE-PC" && x.Domain == "example.com"));
+
+                List<DomainEvent> filtered = NetworkAnalytics.FilterDomainEvents(
+                    events, "192.168.100.11", "EXAMPLE", now.AddDays(-1));
+                Check("domain filter applies device, case-insensitive search and time range",
+                    filtered.Count == 2 && filtered.All(x => x.DeviceIp == "192.168.100.11"));
+                Check("domain filter sorts most recent first",
+                    filtered.Count == 2 && filtered[0].Timestamp >= filtered[1].Timestamp);
+
+                var store = new TrafficHistoryStore(path);
+                var devices = new[]
+                {
+                    new HuaweiRouterDevice
+                    {
+                        Host = "OFFICE-PC",
+                        IpAddress = "192.168.100.11",
+                        MacAddress = "9c:fc:e8:4b:1f:6d",
+                        TrafficReceiveRateBytesPerSecond = 2048000,
+                        TrafficSendRateBytesPerSecond = 512000
+                    },
+                    new HuaweiRouterDevice
+                    {
+                        Host = "PHONE",
+                        IpAddress = "192.168.100.12",
+                        MacAddress = "d8:bb:c1:0e:46:09"
+                    }
+                };
+                Check("traffic store appends only devices with router counters",
+                    store.AppendSnapshot(devices, now) == 1);
+
+                List<DeviceTrafficSample> loaded = store.LoadRecent(20);
+                Check("traffic samples persist and reload", loaded.Count == 1 &&
+                    loaded[0].DeviceName == "OFFICE-PC" &&
+                    loaded[0].DownloadBytesPerSecond == 2048000 &&
+                    loaded[0].UploadBytesPerSecond == 512000);
+                Check("traffic display formats byte rates", loaded.Count == 1 &&
+                    loaded[0].DownloadRateText.Contains("MB/s") &&
+                    loaded[0].UploadRateText.Contains("KB/s"));
+                Check("missing rate counters do not create fake zero samples",
+                    store.AppendSnapshot(new[]
+                    {
+                        new HuaweiRouterDevice
+                        {
+                            Host = "UNKNOWN",
+                            IpAddress = "192.168.100.13",
+                            MacAddress = "aa:bb:cc:dd:ee:13"
+                        }
+                    }, now.AddSeconds(30)) == 0);
+
+                Console.WriteLine("Network analytics tests: " + _passed + " passed, " + _failed + " failed.");
+                return _failed == 0 ? 0 : 1;
+            }
+            finally
+            {
+                try { if (File.Exists(path)) File.Delete(path); } catch { }
+                try { if (File.Exists(path + ".tmp")) File.Delete(path + ".tmp"); } catch { }
+            }
+        }
+    }
+}
