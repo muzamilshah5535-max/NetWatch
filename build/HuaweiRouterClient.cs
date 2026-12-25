@@ -228,7 +228,7 @@ namespace NetWatch
                 if (!String.IsNullOrEmpty(cookie))
                     request.Headers.TryAddWithoutValidation("Cookie", cookie);
 
-                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.12");
+                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.13");
                 request.Headers.TryAddWithoutValidation("Connection", "keep-alive");
                 request.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
 
