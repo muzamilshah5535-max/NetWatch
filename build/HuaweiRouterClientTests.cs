@@ -66,14 +66,17 @@ namespace NetWatch.Tests
                 "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.3\",\"192.168.100.23\",\"aa:bb:cc:dd:ee:03\",\"SSID1\",\"4\",\"1\",\"1\",\"0\",\"\",\"PHONE\\x2cLIVINGROOM\",\"0\",\"Mobile\");" +
                 "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.4\",\"192.168.100.24\",\"--\",\"SSID1\",\"4\",\"1\",\"1\",\"0\",\"\",\"NO-MAC\",\"0\",\"Mobile\");" +
                 "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.5\",\"255.255.255.255\",\"aa:bb:cc:dd:ee:05\",\"LAN1\",\"4\",\"1\",\"1\",\"0\",\"\",\"BROADCAST\",\"0\",\"Computer\");" +
+                "new USERDeviceNew(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.6\",\"192.168.100.25\",\"aa:bb:cc:dd:ee:06\",\"SSID5\",\"4\",\"1\",\"1\",\"0\",\"\",\"--\",\"0\",\"Mobile\",\"\",\"PHONE-KITCHEN\",\"\",\"\");" +
                 "</script>";
             IList<HuaweiRouterDevice> devices = HuaweiRouterClient.ParseDevices(page);
-            Check(devices.Count == 2, "filters invalid MAC and limited-broadcast rows");
+            Check(devices.Count == 3, "filters invalid MAC and limited-broadcast rows while accepting USERDeviceNew");
             Check(devices.Any(d => d.IpAddress == "192.168.100.22" && d.Host == "DESKTOP-OFFICE" &&
                 d.MacAddress == "aa:bb:cc:dd:ee:02" && d.Port == "LAN1" && d.DeviceType == "Computer"),
                 "maps hostname, IP, MAC, port and device type");
             Check(devices.Any(d => d.IpAddress == "192.168.100.23" && d.Host == "PHONE,LIVINGROOM"),
                 "decodes escaped commas in hostnames");
+            Check(devices.Any(d => d.IpAddress == "192.168.100.25" && d.Host == "PHONE-KITCHEN"),
+                "uses the Huawei user alias when the reported hostname is blank");
             Check(HuaweiRouterClient.ParseDevices("<html>no device list</html>").Count == 0,
                 "handles empty response content");
 
