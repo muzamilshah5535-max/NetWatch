@@ -1,9 +1,34 @@
 # NetWatch
 
-Windows desktop network-visibility utility. The Windows build workflow compiles the WPF app, runs DNS/device-name/Huawei-router parser tests, smoke-tests application startup, creates a Windows installer and portable ZIP, and publishes both in a GitHub Release.
+NetWatch is a Windows desktop network visibility utility being developed toward an all-in-one IT and network operations workspace.
 
-The 0.5.5 development preview adds an optional read-only Huawei HG8145V5/GI2907V5 connected-device integration. It can import device names, IP addresses, MAC addresses, connection ports and device types when the router firmware exposes the expected web-panel response. Exact firmware compatibility still requires a test against the actual router.
+## Current release baseline
 
-Router credentials are entered locally, held in memory only, and are not saved or sent to NetWatch servers. Some router firmware uses HTTP with Base64-obscured passwords; Base64 is not encryption. Use the feature only on a trusted home LAN. The integration does not change router Wi-Fi, DHCP, DNS, firewall, filtering or reboot settings.
+The known-good baseline was v0.5.10. v0.5.12 adds a Device Status view based on successful Huawei connected-device snapshots and a local last-seen history. The Windows workflow builds a WPF application, runs parser and regression tests, smoke-tests startup, creates an installer and portable ZIP, and tests installation/uninstallation.
 
-NetWatch records DNS lookup metadata only when DNS requests are sent to its local listener. It does not inspect HTTPS page contents, messages, credentials, or full URLs. It does not measure per-device bandwidth. Use only on networks you own or are authorized to administer.
+## Current capabilities
+
+- Discover local IPv4 devices and show IP and MAC addresses.
+- Resolve device names using reverse DNS, Windows NetBIOS and router-provided aliases.
+- Optionally read connected-device details from compatible Huawei HG8145V5 / GI2907V5 web-panel firmware.
+- Show router-reported device presence and retain local last-seen history.
+- Run an optional local DNS listener and retain DNS-query metadata sent to that listener.
+- Copy router diagnostics without copying credentials, login tokens or session cookies.
+
+## Presence status
+
+Online means the device appears in the latest successful router connected-device snapshot. Offline means a previously observed device is absent from that snapshot. After restarting NetWatch, saved devices are shown as Not checked until a new successful router refresh. This is router-reported presence, not an ICMP ping.
+
+## Planned all-in-one IT capabilities
+
+See [PRODUCT-ROADMAP.md](PRODUCT-ROADMAP.md) for the feature plan and technical dependencies.
+
+Per-device bandwidth requires trustworthy per-client counters from the router or another supported source. Device blocking requires firmware-specific access-control support and must be verified against the exact ISP-customized router before write operations are enabled.
+
+## Security and privacy
+
+Router credentials are entered locally and held in memory only; they are not saved to settings or sent to NetWatch servers. Some Huawei firmware uses HTTP with Base64-obscured passwords; Base64 is not encryption. Use HTTP only on a trusted LAN. HTTPS is used only when selected and the certificate validates normally.
+
+DNS metadata is available only for requests sent to Netwatch's local DNS listener. Devices using another resolver, encrypted DNS, a VPN or cached answers may not appear. DNS names are not a complete browsing history. NetWatch does not decrypt HTTPS or collect page contents, messages, credentials or full URLs.
+
+Use NetWatch only on networks you own or are authorized to administer.
