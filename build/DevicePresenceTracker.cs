@@ -9,8 +9,8 @@ using System.Text;
 namespace NetWatch
 {
     /// <summary>
-    /// A router-reported device row plus local last-seen history.
-    /// Status is taken only from the router's DevStatus field.
+    /// Router-reported device details plus local last-seen history.
+    /// Online/offline comes from the Huawei USERDevice DevStatus field.
     /// </summary>
     public sealed class DevicePresenceRecord
     {
@@ -19,10 +19,29 @@ namespace NetWatch
         public string IpAddress { get; set; }
         public string MacAddress { get; set; }
         public string Connection { get; set; }
-        public string ConnectionDuration { get; set; }
+        public string PortType { get; set; }
+        public string DevType { get; set; }
         public string DeviceType { get; set; }
+        public string UserSpecifiedDeviceType { get; set; }
+        public string ConnectionDuration { get; set; }
         public string Status { get; set; }
+        public long? TrafficSendRateBytesPerSecond { get; set; }
+        public long? TrafficReceiveRateBytesPerSecond { get; set; }
         public DateTime LastSeen { get; set; }
+
+        public string DeviceTypeDisplay
+        {
+            get
+            {
+                if (IsUseful(DeviceType)) return DeviceType;
+                if (IsUseful(UserSpecifiedDeviceType) && UserSpecifiedDeviceType != "0")
+                    return UserSpecifiedDeviceType;
+                return IsUseful(DevType) ? DevType : String.Empty;
+            }
+        }
+
+        public string DownloadRateText { get { return FormatRate(TrafficReceiveRateBytesPerSecond); } }
+        public string UploadRateText { get { return FormatRate(TrafficSendRateBytesPerSecond); } }
 
         public string LastSeenText
         {
@@ -33,12 +52,26 @@ namespace NetWatch
                     : LastSeen.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture);
             }
         }
+
+        private static string FormatRate(long? value)
+        {
+            return !value.HasValue || value.Value <= 0
+                ? "—"
+                : value.Value.ToString("N0", CultureInfo.CurrentCulture) + " B/s";
+        }
+
+        private static bool IsUseful(string value)
+        {
+            return !String.IsNullOrWhiteSpace(value) &&
+                !String.Equals(value.Trim(), "Unknown", StringComparison.OrdinalIgnoreCase) &&
+                value.Trim() != "--";
+        }
     }
 
     /// <summary>
-    /// Keeps a local device inventory and last-seen history. Online/offline
-    /// state is never inferred from presence/absence in a response; it must
-    /// come from the router's explicit per-device status field.
+    /// Keeps a local device inventory and last-seen-online history.
+    /// Status is copied from the router's explicit DevStatus value. A missing
+    /// row becomes Not listed; a failed router request must not call Apply.
     /// </summary>
     public sealed class DevicePresenceTracker
     {
@@ -56,7 +89,7 @@ namespace NetWatch
                 return "Online: " + OnlineCount +
                     "    Offline: " + OfflineCount +
                     "    Not verified: " + OtherCount +
-                    "    |    Status comes directly from the router's Device Status field.";
+                    "    |    Status is read from the router's DevStatus field.";
             }
         }
 
@@ -78,11 +111,6 @@ namespace NetWatch
             Recount();
         }
 
-        /// <summary>
-        /// Apply a successful router snapshot. The device's status is copied
-        /// from the router. A missing row becomes Not listed, not Offline.
-        /// A failed router request must not call this method.
-        /// </summary>
         public void Apply(IEnumerable<HuaweiRouterDevice> snapshot)
         {
             if (snapshot == null)
@@ -113,8 +141,11 @@ namespace NetWatch
                         IpAddress = String.Empty,
                         MacAddress = String.Empty,
                         Connection = String.Empty,
-                        ConnectionDuration = String.Empty,
+                        PortType = String.Empty,
+                        DevType = String.Empty,
                         DeviceType = String.Empty,
+                        UserSpecifiedDeviceType = String.Empty,
+                        ConnectionDuration = String.Empty,
                         Status = "Not checked",
                         LastSeen = DateTime.MinValue
                     };
@@ -129,10 +160,14 @@ namespace NetWatch
                     item.MacAddress = device.MacAddress.Trim();
                 if (!String.IsNullOrWhiteSpace(device.Port))
                     item.Connection = device.Port.Trim();
-                if (!String.IsNullOrWhiteSpace(device.ConnectionDuration))
-                    item.ConnectionDuration = device.ConnectionDuration.Trim();
-                if (!String.IsNullOrWhiteSpace(device.DeviceType))
-                    item.DeviceType = device.DeviceType.Trim();
+
+                item.PortType = device.PortType ?? String.Empty;
+                item.DevType = device.DevType ?? String.Empty;
+                item.DeviceType = device.DeviceType ?? String.Empty;
+                item.UserSpecifiedDeviceType = device.UserSpecifiedDeviceType ?? String.Empty;
+                item.ConnectionDuration = device.ConnectionDuration ?? String.Empty;
+                item.TrafficSendRateBytesPerSecond = device.TrafficSendRateBytesPerSecond;
+                item.TrafficReceiveRateBytesPerSecond = device.TrafficReceiveRateBytesPerSecond;
 
                 item.Status = HuaweiRouterClient.NormalizeDeviceStatus(device.Status);
                 if (item.Status == "Online")
@@ -169,12 +204,12 @@ namespace NetWatch
                         continue;
 
                     string[] fields = line.Split('\t');
-                    if (fields.Length != 6 && fields.Length != 7)
+                    if (fields.Length != 6 && fields.Length != 7 && fields.Length != 12)
                         continue;
 
-                    bool hasDuration = fields.Length == 7;
-                    int timestampIndex = hasDuration ? 6 : 5;
-                    string duration = hasDuration ? Decode(fields[5]) : String.Empty;
+                    bool currentFormat = fields.Length == 12;
+                    bool hasDurationFormat = fields.Length == 7;
+                    int timestampIndex = currentFormat ? 11 : (hasDurationFormat ? 6 : 5);
 
                     long binaryTime;
                     DateTime lastSeen = DateTime.MinValue;
@@ -192,18 +227,35 @@ namespace NetWatch
                     if (String.IsNullOrWhiteSpace(key))
                         continue;
 
-                    Items.Add(new DevicePresenceRecord
+                    var item = new DevicePresenceRecord
                     {
                         Key = key,
                         DeviceName = String.IsNullOrWhiteSpace(name) ? "Unknown" : name,
                         IpAddress = ip,
                         MacAddress = mac,
                         Connection = Decode(fields[3]),
-                        DeviceType = Decode(fields[4]),
-                        ConnectionDuration = duration,
                         Status = "Not checked",
                         LastSeen = lastSeen
-                    });
+                    };
+
+                    if (currentFormat)
+                    {
+                        item.PortType = Decode(fields[4]);
+                        item.DevType = Decode(fields[5]);
+                        item.DeviceType = Decode(fields[6]);
+                        item.UserSpecifiedDeviceType = Decode(fields[7]);
+                        item.ConnectionDuration = Decode(fields[8]);
+                        item.TrafficSendRateBytesPerSecond = ParseNullableLong(fields[9]);
+                        item.TrafficReceiveRateBytesPerSecond = ParseNullableLong(fields[10]);
+                    }
+                    else
+                    {
+                        item.DeviceType = Decode(fields[4]);
+                        if (hasDurationFormat)
+                            item.ConnectionDuration = Decode(fields[5]);
+                    }
+
+                    Items.Add(item);
                 }
             }
             catch
@@ -227,8 +279,15 @@ namespace NetWatch
                     Encode(item.IpAddress),
                     Encode(item.MacAddress),
                     Encode(item.Connection),
+                    Encode(item.PortType),
+                    Encode(item.DevType),
                     Encode(item.DeviceType),
+                    Encode(item.UserSpecifiedDeviceType),
                     Encode(item.ConnectionDuration),
+                    item.TrafficSendRateBytesPerSecond.HasValue
+                        ? item.TrafficSendRateBytesPerSecond.Value.ToString(CultureInfo.InvariantCulture) : String.Empty,
+                    item.TrafficReceiveRateBytesPerSecond.HasValue
+                        ? item.TrafficReceiveRateBytesPerSecond.Value.ToString(CultureInfo.InvariantCulture) : String.Empty,
                     item.LastSeen.ToBinary().ToString(CultureInfo.InvariantCulture)
                 }));
 
@@ -271,6 +330,16 @@ namespace NetWatch
         {
             try { return Encoding.UTF8.GetString(Convert.FromBase64String(value ?? String.Empty)); }
             catch { return String.Empty; }
+        }
+
+        private static long? ParseNullableLong(string value)
+        {
+            long parsed;
+            if (String.IsNullOrWhiteSpace(value) ||
+                !Int64.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed) ||
+                parsed < 0)
+                return null;
+            return parsed;
         }
     }
 }

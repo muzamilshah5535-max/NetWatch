@@ -64,11 +64,18 @@ $routerStatus = '                        <TextBlock x:Name="RouterStatusText" Te
 if (-not $xaml.Contains('x:Name="PresenceSummaryText"')) {
     if (-not $xaml.Contains($routerStatus)) { throw 'Could not locate RouterStatusText in Huawei Router tab.' }
     $xaml = $xaml.Replace($routerStatus, $routerStatus + [string][char]10 +
-        '                        <TextBlock x:Name="PresenceSummaryText" Text="Device status is read from the router. Connect and refresh to load the current values." TextWrapping="Wrap" Foreground="#64748B" Margin="0,0,0,8"/>')
+        '                        <TextBlock x:Name="PresenceSummaryText" Text="Device status is read from the router DevStatus field. Connection type and duration are read from the router; per-device rates are shown when firmware provides them." TextWrapping="Wrap" Foreground="#64748B" Margin="0,0,0,8"/>')
 }
 
 $xaml = $xaml.Replace('Header="Device name" Binding="{Binding Host}"', 'Header="Device name" Binding="{Binding DeviceName}"')
 $xaml = $xaml.Replace('Header="Connection" Binding="{Binding Port}"', 'Header="Port ID" Binding="{Binding Connection}"')
+
+if (-not $xaml.Contains('Header="Connection type"')) {
+    $portIdColumn = '<DataGridTextColumn Header="Port ID" Binding="{Binding Connection}" Width="110"/>'
+    if (-not $xaml.Contains($portIdColumn)) { throw 'Could not locate Huawei Port ID column.' }
+    $xaml = $xaml.Replace($portIdColumn, $portIdColumn + [string][char]10 +
+        '                            <DataGridTextColumn Header="Connection type" Binding="{Binding PortType}" Width="115"/>')
+}
 
 if (-not $xaml.Contains('Header="Device status"')) {
     $deviceNameColumn = '<DataGridTextColumn Header="Device name" Binding="{Binding DeviceName}" Width="*"/>'
@@ -82,19 +89,22 @@ if (-not $xaml.Contains('Header="Device status"')) {
 if (-not $xaml.Contains('Header="Last seen"')) {
     $typeColumn = '<DataGridTextColumn Header="Type" Binding="{Binding DeviceType}" Width="120"/>'
     if (-not $xaml.Contains($typeColumn)) { throw 'Could not locate Huawei device type column.' }
-    $xaml = $xaml.Replace($typeColumn, $typeColumn + [string][char]10 +
-        '                            <DataGridTextColumn Header="Last seen" Binding="{Binding LastSeenText}" Width="155"/>')
+    $replacementColumns = '<DataGridTextColumn Header="Device type" Binding="{Binding DeviceTypeDisplay}" Width="120"/>' + [string][char]10 +
+        '                            <DataGridTextColumn Header="Download" Binding="{Binding DownloadRateText}" Width="110"/>' + [string][char]10 +
+        '                            <DataGridTextColumn Header="Upload" Binding="{Binding UploadRateText}" Width="110"/>' + [string][char]10 +
+        '                            <DataGridTextColumn Header="Last seen" Binding="{Binding LastSeenText}" Width="155"/>'
+    $xaml = $xaml.Replace($typeColumn, $replacementColumns)
 }
 
 [IO.File]::WriteAllText($xamlPath, $xaml, (New-Object System.Text.UTF8Encoding($false)))
 
 $assemblyPath = Join-Path $source 'Properties\AssemblyInfo.cs'
 $assembly = [IO.File]::ReadAllText($assemblyPath)
-$assembly = $assembly.Replace('0.5.12.0', '0.5.13.0')
+$assembly = $assembly.Replace('0.5.12.0', '0.5.14.0')
 [IO.File]::WriteAllText($assemblyPath, $assembly, (New-Object System.Text.UTF8Encoding($false)))
 
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.13.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.13.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.14.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.14.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
 Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'installer\NetWatch.iss') -Destination (Join-Path $env:SOURCE_DIR 'installer\NetWatch.iss') -Force
 
-Write-Host 'Applied NetWatch v0.5.13 router-reported status in the Huawei Router table.'
+Write-Host 'Applied NetWatch v0.5.14 router-reported status in the Huawei Router table.'

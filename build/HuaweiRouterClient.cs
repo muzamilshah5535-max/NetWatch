@@ -26,7 +26,7 @@ namespace NetWatch
             @"sid=([0-9a-f]{8,128})",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex DevicePattern = new Regex(
-            @"new\s+USERDevice(?:New)?\s*\(([^)]*)\)",
+            @"new\s+(USERDeviceNew|USERDevice)\s*\(([^)]*)\)",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RandCountTokenPattern = new Regex(
             @"^[0-9a-f]{16,128}$",
@@ -228,7 +228,7 @@ namespace NetWatch
                 if (!String.IsNullOrEmpty(cookie))
                     request.Headers.TryAddWithoutValidation("Cookie", cookie);
 
-                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.13");
+                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.14");
                 request.Headers.TryAddWithoutValidation("Connection", "keep-alive");
                 request.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
 
@@ -367,8 +367,17 @@ namespace NetWatch
 
             foreach (Match match in DevicePattern.Matches(body))
             {
-                string[] args = ParseJavaScriptArguments(match.Groups[1].Value);
-                if (args.Length < 12) continue;
+                string constructor = match.Groups[1].Value;
+                string[] args = ParseJavaScriptArguments(match.Groups[2].Value);
+
+                // Standard Huawei USERDevice positional schema:
+                // 0 Domain, 1 IpAddr, 2 MacAddr, 3 Port, 4 IpType,
+                // 5 DevType, 6 DevStatus, 7 PortType, 8 Time, 9 HostName,
+                // 10 IPv4Enabled, 11 IPv6Enabled, 12 DeviceType,
+                // 13 UserDevAlias, 14 UserSpecifiedDeviceType, 15 LeaseTimeRemaining.
+                // USERDevice adds TrafficSendRate / TrafficRecvRate at 16/17;
+                // USERDeviceNew instead has RealMacAddr at index 16.
+                if (args.Length < 10) continue;
 
                 IPAddress ip;
                 if (!IPAddress.TryParse(args[1], out ip) ||
@@ -377,7 +386,10 @@ namespace NetWatch
                     ip.GetAddressBytes()[0] == 0 || ip.GetAddressBytes()[0] >= 224)
                     continue;
 
+                bool isNew = String.Equals(constructor, "USERDeviceNew", StringComparison.OrdinalIgnoreCase);
                 string mac = NormalizeMac(args[2]);
+                if (String.IsNullOrEmpty(mac) && isNew && args.Length > 16)
+                    mac = NormalizeMac(args[16]);
                 if (String.IsNullOrEmpty(mac)) continue;
 
                 string host = NormalizeHost(args[9]);
@@ -387,18 +399,26 @@ namespace NetWatch
                     if (!String.Equals(routerAlias, "Unknown", StringComparison.OrdinalIgnoreCase))
                         host = routerAlias;
                 }
+
                 var device = new HuaweiRouterDevice
                 {
                     IpAddress = ip.ToString(),
                     MacAddress = mac,
                     Host = host,
                     Port = SafeValue(args[3]),
-                    Status = NormalizeDeviceStatus(args[5]),
-                    ConnectionDuration = SafeValue(args[7]),
-                    DeviceType = SafeValue(args[11])
+                    DevType = SafeValue(args[5]),
+                    Status = NormalizeDeviceStatus(args[6]),
+                    PortType = SafeValue(args[7]),
+                    ConnectionDuration = SafeValue(args[8]),
+                    DeviceType = args.Length > 12 ? SafeValue(args[12]) : String.Empty,
+                    UserSpecifiedDeviceType = args.Length > 14 ? SafeValue(args[14]) : String.Empty,
+                    LeaseTimeRemaining = args.Length > 15 ? ParseOptionalRate(args[15]) : null,
+                    TrafficSendRateBytesPerSecond = !isNew && args.Length > 16 ? ParseOptionalRate(args[16]) : null,
+                    TrafficReceiveRateBytesPerSecond = !isNew && args.Length > 17 ? ParseOptionalRate(args[17]) : null
                 };
-                devices[device.IpAddress] = device;
+                devices[device.MacAddress] = device;
             }
+
             return devices.Values.OrderBy(d => d.IpAddress, StringComparer.Ordinal).ToList();
         }
 
@@ -432,11 +452,24 @@ namespace NetWatch
         internal static string NormalizeDeviceStatus(string value)
         {
             string status = (value ?? String.Empty).Trim();
-            if (String.Equals(status, "online", StringComparison.OrdinalIgnoreCase))
+            if (String.Equals(status, "online", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(status, "active", StringComparison.OrdinalIgnoreCase))
                 return "Online";
-            if (String.Equals(status, "offline", StringComparison.OrdinalIgnoreCase))
+            if (String.Equals(status, "offline", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(status, "inactive", StringComparison.OrdinalIgnoreCase))
                 return "Offline";
             return "Not reported";
+        }
+
+        private static long? ParseOptionalRate(string value)
+        {
+            long parsed;
+            if (String.IsNullOrWhiteSpace(value) ||
+                !Int64.TryParse(value.Trim(), System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out parsed) ||
+                parsed < 0)
+                return null;
+            return parsed;
         }
 
         private static string NormalizeHost(string value)
@@ -489,9 +522,15 @@ namespace NetWatch
         public string MacAddress { get; set; }
         public string Host { get; set; }
         public string Port { get; set; }
+        public string DevType { get; set; }
         public string Status { get; set; }
+        public string PortType { get; set; }
         public string ConnectionDuration { get; set; }
         public string DeviceType { get; set; }
+        public string UserSpecifiedDeviceType { get; set; }
+        public long? LeaseTimeRemaining { get; set; }
+        public long? TrafficSendRateBytesPerSecond { get; set; }
+        public long? TrafficReceiveRateBytesPerSecond { get; set; }
     }
     /// <summary>
     /// A tiny HTTP/1.1 client used only for the Huawei login bootstrap.

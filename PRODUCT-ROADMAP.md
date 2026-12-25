@@ -30,10 +30,10 @@ NetWatch is intended to become an all-in-one desktop IT and network operations t
 - WAN/router status and event history where the firmware exposes reliable read-only data.
 
 ### 4. Bandwidth and usage
-- First investigate router-provided per-client byte counters and resource-usage endpoints.
-- Validate whether the exact ISP-customized HG8145V5 exposes per-device counters, not just total router usage.
+- Parse optional per-client TrafficSendRate / TrafficRecvRate byte-per-second counters from Huawei USERDevice records where the firmware exposes them.
+- Validate whether the exact ISP-customized HG8145V5 returns non-zero per-device counters on the user's devices.
 - If gateway per-client counters are unavailable, clearly label any alternative measurement as host-only or interface-wide rather than inventing per-device values.
-- Add live upload/download rates and time-range summaries only after a reliable source is proven.
+- Display live upload/download rates when router counters are present; add rate history and time-range summaries only after validating update frequency and stability.
 
 ### 5. Device access management
 - Research MAC-filter and per-SSID access-control pages for the exact router firmware.
