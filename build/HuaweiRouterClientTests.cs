@@ -27,6 +27,8 @@ namespace NetWatch.Tests
             Check(HuaweiRouterClient.ParseLoginToken("<html>different firmware</html>") == null,
                 "rejects a missing legacy login token");
 
+            Check(HuaweiRouterClient.BuildPreLoginCookie("english") == "Cookie=body:Language:english:id=-1",
+                "uses Huawei language-scoped pre-login cookie format");
             Check(HuaweiRouterClient.ParseRandCountToken("\uFEFF0123456789abcdef0123456789abcdef\r\n") ==
                 "0123456789abcdef0123456789abcdef",
                 "extracts the newer GetRandCount.asp token response");
@@ -38,6 +40,8 @@ namespace NetWatch.Tests
             string sid = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
             Check(HuaweiRouterClient.ParseSessionId("sid=" + sid + "; Path=/") == sid,
                 "extracts the router session id");
+            Check(HuaweiRouterClient.ParseSessionId("sid=0123456789abcdef; Path=/") == "0123456789abcdef",
+                "accepts shorter firmware session identifiers");
             Check(HuaweiRouterClient.ParseSessionId("Path=/; other=value") == null,
                 "rejects a missing session id");
 
