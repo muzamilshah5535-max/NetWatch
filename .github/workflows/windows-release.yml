@@ -63,7 +63,7 @@ jobs:
       - name: Apply Huawei router integration
         shell: pwsh
         run: |
-          & (Join-Path $env:GITHUB_WORKSPACE 'build\\Apply-HuaweiRouterPatch.ps1')
+          & (Join-Path $env:GITHUB_WORKSPACE 'build\Apply-HuaweiRouterPatch.ps1')
           if (-not $?) { throw 'Huawei router source patch failed.' }
 
       - name: Run C# DNS parser regression tests
@@ -91,17 +91,12 @@ jobs:
           & $nameTestExe
           if ($LASTEXITCODE -ne 0) { throw 'Device-name regression tests failed.' }
           $routerTestExe = Join-Path $env:RUNNER_TEMP 'HuaweiRouterClientTests.exe'
-          & $csc /nologo /langversion:7.3 /target:exe "/out:$routerTestExe" /reference:System.dll /reference:System.Core.dll /reference:System.Net.Http.dll \\
-            (Join-Path $env:GITHUB_WORKSPACE 'build\\HuaweiRouterClient.cs') \\
-            (Join-Path $env:GITHUB_WORKSPACE 'build\\HuaweiRouterClientTests.cs')
+          & $csc /nologo /langversion:7.3 /target:exe "/out:$routerTestExe" /reference:System.dll /reference:System.Core.dll /reference:System.Net.Http.dll (Join-Path $env:GITHUB_WORKSPACE 'build\HuaweiRouterClient.cs') (Join-Path $env:GITHUB_WORKSPACE 'build\HuaweiRouterClientTests.cs')
           if ($LASTEXITCODE -ne 0) { throw 'Huawei router parser test compilation failed.' }
           & $routerTestExe
           if ($LASTEXITCODE -ne 0) { throw 'Huawei router parser regression tests failed.' }
           $networkTestExe = Join-Path $env:RUNNER_TEMP 'NetworkDiscoveryTests.exe'
-          & $csc /nologo /langversion:7.3 /target:exe "/out:$networkTestExe" /reference:System.dll /reference:System.Core.dll \\
-            (Join-Path $env:SOURCE_DIR 'src\\NetWatch\\ArpScanner.cs') \\
-            (Join-Path $env:SOURCE_DIR 'src\\NetWatch\\DomainEvent.cs') \\
-            (Join-Path $env:GITHUB_WORKSPACE 'build\\NetworkDiscoveryTests.cs')
+          & $csc /nologo /langversion:7.3 /target:exe "/out:$networkTestExe" /reference:System.dll /reference:System.Core.dll (Join-Path $env:SOURCE_DIR 'src\NetWatch\ArpScanner.cs') (Join-Path $env:SOURCE_DIR 'src\NetWatch\DomainEvent.cs') (Join-Path $env:GITHUB_WORKSPACE 'build\NetworkDiscoveryTests.cs')
           if ($LASTEXITCODE -ne 0) { throw 'Network discovery test compilation failed.' }
           & $networkTestExe
           if ($LASTEXITCODE -ne 0) { throw 'Network discovery regression tests failed.' }
