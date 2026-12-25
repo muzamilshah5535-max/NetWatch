@@ -34,6 +34,13 @@ if (-not $main.Contains('RouterDevicesGrid.ItemsSource = _devicePresence.Items;'
     throw 'Could not bind the Huawei Router table to the device-presence inventory.'
 }
 
+$summaryInit = '            PresenceSummaryText.Text = _devicePresence.Summary;'
+$bindingLine = '            RouterDevicesGrid.ItemsSource = _devicePresence.Items;'
+if (-not $main.Contains($summaryInit + [string][char]10 + $bindingLine)) {
+    if (-not $main.Contains($bindingLine)) { throw 'Could not locate Huawei Router table binding for summary initialization.' }
+    $main = $main.Replace($bindingLine, $bindingLine + [string][char]10 + $summaryInit)
+}
+
 if (-not $main.Contains('_devicePresence.Apply(found);')) {
     $applyMarker = '            RouterDevicesGrid.Items.Refresh();'
     if (-not $main.Contains($applyMarker)) { throw 'Could not find ApplyRouterDevices grid refresh.' }
