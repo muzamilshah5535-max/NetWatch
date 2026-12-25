@@ -96,7 +96,7 @@ jobs:
       - name: Run domain and traffic analytics regression tests
         shell: pwsh
         run: |
-          $vswhere = Join-Path \${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           if (-not (Test-Path $vswhere)) { throw 'Visual Studio locator (vswhere.exe) was not found.' }
           $vs = & $vswhere -latest -products '*' -property installationPath
           if (-not $vs) { throw 'Visual Studio Build Tools installation was not found.' }
