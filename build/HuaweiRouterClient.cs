@@ -335,7 +335,7 @@ namespace NetWatch
         internal static int ParseSessionAccountId(string setCookieHeader)
         {
             if (String.IsNullOrEmpty(setCookieHeader)) return -1;
-            Match match = Regex.Match(setCookieHeader, @":id=(-?\\d+)", RegexOptions.IgnoreCase);
+            Match match = Regex.Match(setCookieHeader, @":id=(-?\d+)", RegexOptions.IgnoreCase);
             int accountId;
             return match.Success && Int32.TryParse(match.Groups[1].Value, out accountId)
                 ? accountId
