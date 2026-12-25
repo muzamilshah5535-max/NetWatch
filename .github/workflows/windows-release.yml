@@ -2,7 +2,7 @@ name: NetWatch Windows installer
 
 on:
   push:
-    branches: [main, feature/huawei-router-integration]
+    branches: [main, feature/huawei-router-integration, fix/router-tab-device-status]
   workflow_dispatch:
 
 permissions:
