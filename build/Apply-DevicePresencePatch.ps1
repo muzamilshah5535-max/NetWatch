@@ -30,7 +30,7 @@ if (-not $main.Contains('DeviceStatusGrid.ItemsSource')) {
     $gridMarker = '            RouterDevicesGrid.ItemsSource = _routerDevices;'
     if (-not $main.Contains($gridMarker)) { throw 'Could not find RouterDevicesGrid initialization.' }
     $main = $main.Replace($gridMarker, $gridMarker + [string][char]10 +
-        '            DeviceStatusGrid.ItemsSource = _devicePresence.Items;')
+        '            DeviceStatusGrid.ItemsSource = _devicePresence.Items;' + [string][char]10 + '            PresenceSummaryText.Text = _devicePresence.Summary;')
 }
 
 if (-not $main.Contains('_devicePresence.Apply(found);')) {
