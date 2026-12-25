@@ -60,7 +60,7 @@ namespace NetWatch.Tests
             {
                 using (var connection = new HuaweiPersistentHttpConnection("127.0.0.1", port, false))
                 {
-                    HuaweiWireResponse token = connection.Send("GET", "/asp/GetRandCount.asp", null, null, true);
+                    HuaweiWireResponse token = connection.Send("GET", "/asp/GetRandCount.asp", null, "body=Language:english:id=-1", true);
                     HuaweiWireResponse login = connection.Send("POST", "/login.cgi",
                         "UserName=test&PassWord=dGVzdA%3D%3D&Language=english&x.X_HW_Token=0123456789abcdef0123456789abcdef",
                         "body=Language:english:id=-1", false);
