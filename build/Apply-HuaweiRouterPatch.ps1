@@ -344,8 +344,8 @@ if (-not $xaml.Contains('<TabItem Header="Huawei Router">')) {
 }
 
 $xaml = $xaml.Replace('NetWatch v0.5.1 includes a local DNS forwarding listener', 'NetWatch v0.5.6 includes a local DNS forwarding listener and an optional read-only Huawei router connection')
-$xaml = $xaml.Replace('NetWatch v0.5.6 includes best-effort device-name lookup using DNS PTR records and Windows NetBIOS, plus a local DNS forwarding listener', 'NetWatch v0.5.6 includes read-only Huawei router device discovery plus best-effort DNS PTR and Windows NetBIOS name lookup')
-$xaml = $xaml.Replace('NetWatch v0.5.6 • DNS collection is opt-in', 'NetWatch v0.5.6 • router discovery is read-only; DNS collection is opt-in')
+$xaml = $xaml.Replace('NetWatch v0.5.4 includes best-effort device-name lookup using DNS PTR records and Windows NetBIOS, plus a local DNS forwarding listener', 'NetWatch v0.5.6 includes read-only Huawei router device discovery plus best-effort DNS PTR and Windows NetBIOS name lookup')
+$xaml = $xaml.Replace('NetWatch v0.5.4 • DNS collection is opt-in', 'NetWatch v0.5.6 • router discovery is read-only; DNS collection is opt-in')
 [IO.File]::WriteAllText($xamlPath, $xaml, (New-Object System.Text.UTF8Encoding($false)))
 
 $assemblyPath = Join-Path $source 'Properties\AssemblyInfo.cs'
