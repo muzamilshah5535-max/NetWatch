@@ -27,8 +27,8 @@ namespace NetWatch.Tests
             Check(HuaweiRouterClient.ParseLoginToken("<html>different firmware</html>") == null,
                 "rejects a missing legacy login token");
 
-            Check(HuaweiRouterClient.BuildPreLoginCookie("english") == "Cookie=body:Language:english:id=-1",
-                "uses Huawei language-scoped pre-login cookie format");
+            Check(HuaweiRouterClient.BuildPreLoginCookie("english") == "Cookie=body:english:id=-1",
+                "uses the HG8145V5-tested pre-login cookie format");
             Check(HuaweiRouterClient.ParseRandCountToken("\uFEFF0123456789abcdef0123456789abcdef\r\n") ==
                 "0123456789abcdef0123456789abcdef",
                 "extracts the newer GetRandCount.asp token response");
@@ -44,6 +44,10 @@ namespace NetWatch.Tests
                 "accepts shorter firmware session identifiers");
             Check(HuaweiRouterClient.ParseSessionId("Path=/; other=value") == null,
                 "rejects a missing session id");
+            Check(HuaweiRouterClient.ParseSessionAccountId("Cookie=sid=" + sid + ":Language:english:id=1") == 1,
+                "recognizes an authenticated session account");
+            Check(HuaweiRouterClient.ParseSessionAccountId("Cookie=sid=" + sid + ":Language:english:id=-1") == -1,
+                "recognizes an anonymous session and rejects it");
 
             IList<string> cookies = new[] { "Cookie=sid=" + sid + ":Language:english:id=1; Path=/; HttpOnly" };
             Check(HuaweiRouterClient.ParseSessionCookie(cookies) == "Cookie=sid=" + sid + ":Language:english:id=1",
