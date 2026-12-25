@@ -136,8 +136,7 @@ namespace NetWatch
         {
             string preLoginCookie = BuildPreLoginCookie("english");
             string token;
-            using (var content = new FormUrlEncodedContent(new Dictionary<string, string>()))
-            using (var response = Send(HttpMethod.Post, "/asp/GetRandCount.asp", content, preLoginCookie))
+            using (var response = Send(HttpMethod.Get, "/asp/GetRandCount.asp", null, null))
             {
                 string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 if (!response.IsSuccessStatusCode)
@@ -154,7 +153,7 @@ namespace NetWatch
         internal static string BuildPreLoginCookie(string language)
         {
             string safeLanguage = String.IsNullOrWhiteSpace(language) ? "english" : language.Trim();
-            return "Cookie=body:" + safeLanguage + ":id=-1";
+            return "body=Language:" + safeLanguage + ":id=-1";
         }
 
         private void LoginWithLegacyLoginPage()
@@ -255,7 +254,7 @@ namespace NetWatch
                 if (!String.IsNullOrEmpty(cookie))
                     request.Headers.TryAddWithoutValidation("Cookie", cookie);
 
-                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.8");
+                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.9");
                 request.Headers.TryAddWithoutValidation("Connection", "keep-alive");
                 request.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
 

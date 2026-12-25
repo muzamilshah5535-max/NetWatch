@@ -149,7 +149,7 @@ jobs:
           $dist = Join-Path $env:SOURCE_DIR 'installer\dist'
           $setup = Join-Path $dist 'NetWatch-Setup.exe'
           if (-not (Test-Path $setup)) { throw 'NetWatch-Setup.exe was not generated.' }
-          $portable = Join-Path $dist 'NetWatch-Portable-v0.5.8.zip'
+          $portable = Join-Path $dist 'NetWatch-Portable-v0.5.9.zip'
           Compress-Archive -Path (Join-Path $env:SOURCE_DIR 'installer\payload\*') -DestinationPath $portable -Force
           Write-Host "Installer: $setup"
           Write-Host "Portable package: $portable"
@@ -172,10 +172,10 @@ jobs:
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: NetWatch-Windows-0.5.8
+          name: NetWatch-Windows-0.5.9
           path: |
             ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Setup.exe
-            ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Portable-v0.5.8.zip
+            ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Portable-v0.5.9.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -186,11 +186,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $dist = Join-Path $env:SOURCE_DIR 'installer\dist'
-          $tag = "v0.5.8-build.$env:GITHUB_RUN_NUMBER"
+          $tag = "v0.5.9-build.$env:GITHUB_RUN_NUMBER"
           gh release create $tag `
             (Join-Path $dist 'NetWatch-Setup.exe') `
-            (Join-Path $dist 'NetWatch-Portable-v0.5.8.zip') `
-            --title "NetWatch 0.5.8 build $env:GITHUB_RUN_NUMBER" `
+            (Join-Path $dist 'NetWatch-Portable-v0.5.9.zip') `
+            --title "NetWatch 0.5.9 build $env:GITHUB_RUN_NUMBER" `
             --notes-file (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') `
             --latest
           if ($LASTEXITCODE -ne 0) { throw 'GitHub Release publishing failed.' }

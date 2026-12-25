@@ -27,8 +27,8 @@ namespace NetWatch.Tests
             Check(HuaweiRouterClient.ParseLoginToken("<html>different firmware</html>") == null,
                 "rejects a missing legacy login token");
 
-            Check(HuaweiRouterClient.BuildPreLoginCookie("english") == "Cookie=body:english:id=-1",
-                "uses the HG8145V5-tested pre-login cookie format");
+            Check(HuaweiRouterClient.BuildPreLoginCookie("english") == "body=Language:english:id=-1",
+                "uses the HG8145V5-tested raw pre-login Cookie header value");
             Check(HuaweiRouterClient.ParseRandCountToken("\uFEFF0123456789abcdef0123456789abcdef\r\n") ==
                 "0123456789abcdef0123456789abcdef",
                 "extracts the newer GetRandCount.asp token response");
