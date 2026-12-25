@@ -343,18 +343,18 @@ if (-not $xaml.Contains('<TabItem Header="Huawei Router">')) {
     $xaml = $xaml.Replace('            <TabItem Header="Domains">', $tab + '            <TabItem Header="Domains">')
 }
 
-$xaml = $xaml.Replace('NetWatch v0.5.1 includes a local DNS forwarding listener', 'NetWatch v0.5.5 includes a local DNS forwarding listener and an optional read-only Huawei router connection')
-$xaml = $xaml.Replace('NetWatch v0.5.4 includes best-effort device-name lookup using DNS PTR records and Windows NetBIOS, plus a local DNS forwarding listener', 'NetWatch v0.5.5 includes read-only Huawei router device discovery plus best-effort DNS PTR and Windows NetBIOS name lookup')
-$xaml = $xaml.Replace('NetWatch v0.5.4 • DNS collection is opt-in', 'NetWatch v0.5.5 • router discovery is read-only; DNS collection is opt-in')
+$xaml = $xaml.Replace('NetWatch v0.5.1 includes a local DNS forwarding listener', 'NetWatch v0.5.6 includes a local DNS forwarding listener and an optional read-only Huawei router connection')
+$xaml = $xaml.Replace('NetWatch v0.5.6 includes best-effort device-name lookup using DNS PTR records and Windows NetBIOS, plus a local DNS forwarding listener', 'NetWatch v0.5.6 includes read-only Huawei router device discovery plus best-effort DNS PTR and Windows NetBIOS name lookup')
+$xaml = $xaml.Replace('NetWatch v0.5.6 • DNS collection is opt-in', 'NetWatch v0.5.6 • router discovery is read-only; DNS collection is opt-in')
 [IO.File]::WriteAllText($xamlPath, $xaml, (New-Object System.Text.UTF8Encoding($false)))
 
 $assemblyPath = Join-Path $source 'Properties\AssemblyInfo.cs'
 $assembly = [IO.File]::ReadAllText($assemblyPath)
-$assembly = $assembly.Replace('0.5.2.0', '0.5.5.0')
+$assembly = $assembly.Replace('0.5.2.0', '0.5.6.0')
 [IO.File]::WriteAllText($assemblyPath, $assembly, (New-Object System.Text.UTF8Encoding($false)))
 
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.5.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.5.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.6.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.6.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
 Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'installer\NetWatch.iss') -Destination (Join-Path $env:SOURCE_DIR 'installer\NetWatch.iss') -Force
 
-Write-Host 'Applied NetWatch v0.5.5 read-only Huawei router integration and network discovery cleanup.'
+Write-Host 'Applied NetWatch v0.5.6 read-only Huawei router integration and network discovery cleanup.'
