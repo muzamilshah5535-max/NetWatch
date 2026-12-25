@@ -108,6 +108,7 @@ namespace NetWatch
                 { "x.X_HW_Token", token }
             };
             IEnumerable<string> setCookies;
+            int loginStatus;
             using (var content = new FormUrlEncodedContent(fields))
             using (var response = Send(HttpMethod.Post, "/login.cgi", content, null))
             {
@@ -115,12 +116,12 @@ namespace NetWatch
                 setCookies = response.Headers.Contains("Set-Cookie")
                     ? response.Headers.GetValues("Set-Cookie").ToArray()
                     : new string[0];
-                EnsureSuccess(response, "Router login");
+                loginStatus = (int)response.StatusCode;
             }
 
             string sid = ParseSessionId(String.Join(";", setCookies));
             if (String.IsNullOrEmpty(sid))
-                throw new InvalidOperationException("Huawei did not return a session cookie. The username/password may be incorrect, or this firmware may require a different login method.");
+                throw new InvalidOperationException("Huawei did not return a session cookie (HTTP " + loginStatus + "). The username/password may be incorrect, or this firmware may require a different login method.");
             _sid = sid;
         }
 
@@ -129,8 +130,11 @@ namespace NetWatch
             string cookie = "Cookie=sid=" + _sid + ":Login:id=1";
             using (var response = Send(method, path, null, cookie))
             {
+                string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                if ((int)response.StatusCode >= 300 && (int)response.StatusCode < 400)
+                    return SendRaw(HttpMethod.Get, "/login.asp", null, null);
                 EnsureSuccess(response, "Router device-list request");
-                return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                return body;
             }
         }
 
@@ -189,7 +193,8 @@ namespace NetWatch
                 IPAddress ip;
                 if (!IPAddress.TryParse(args[1], out ip) ||
                     ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
-                    ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.Broadcast))
+                    ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.Broadcast) ||
+                    ip.GetAddressBytes()[0] == 0 || ip.GetAddressBytes()[0] >= 224)
                     continue;
 
                 string mac = NormalizeMac(args[2]);
