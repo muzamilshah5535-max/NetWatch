@@ -52,7 +52,10 @@ if (-not $main.Contains('DomainSummaryGrid.ItemsSource = _domainSummary;')) {
 }
 
 # Initialize the router refresh timer and load saved traffic samples.
-$main = $main.Replace('_store.LoadRecent(500)', '_store.LoadRecent(5000)')`n$main = $main.Replace('while (_events.Count > 1000)', 'while (_events.Count > 5000)')`n`n$recentBinding = '            RecentGrid.ItemsSource = _events;'
+$main = $main.Replace('_store.LoadRecent(500)', '_store.LoadRecent(5000)')
+$main = $main.Replace('while (_events.Count > 1000)', 'while (_events.Count > 5000)')
+
+$recentBinding = '            RecentGrid.ItemsSource = _events;'
 if (-not $main.Contains('_routerAutoRefreshTimer = new DispatcherTimer();')) {
     if (-not $main.Contains($recentBinding)) { throw 'Could not find recent DNS grid initialization.' }
     $initialize = @'
