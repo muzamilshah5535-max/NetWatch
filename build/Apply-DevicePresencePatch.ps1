@@ -26,22 +26,28 @@ if (-not $main.Contains('_devicePresence')) {
         '        private readonly DevicePresenceTracker _devicePresence = new DevicePresenceTracker();')
 }
 
-if (-not $main.Contains('DeviceStatusGrid.ItemsSource')) {
-    $gridMarker = '            RouterDevicesGrid.ItemsSource = _routerDevices;'
-    if (-not $main.Contains($gridMarker)) { throw 'Could not find RouterDevicesGrid initialization.' }
-    $main = $main.Replace($gridMarker, $gridMarker + [string][char]10 +
-        '            DeviceStatusGrid.ItemsSource = _devicePresence.Items;' + [string][char]10 + '            PresenceSummaryText.Text = _devicePresence.Summary;')
+$gridBinding = '            RouterDevicesGrid.ItemsSource = _routerDevices;'
+if ($main.Contains($gridBinding)) {
+    $main = $main.Replace($gridBinding, '            RouterDevicesGrid.ItemsSource = _devicePresence.Items;')
+}
+if (-not $main.Contains('RouterDevicesGrid.ItemsSource = _devicePresence.Items;')) {
+    throw 'Could not bind the Huawei Router table to the device-presence inventory.'
+}
+
+$summaryInit = '            PresenceSummaryText.Text = _devicePresence.Summary;'
+$bindingLine = '            RouterDevicesGrid.ItemsSource = _devicePresence.Items;'
+if (-not $main.Contains($summaryInit + [string][char]10 + $bindingLine)) {
+    if (-not $main.Contains($bindingLine)) { throw 'Could not locate Huawei Router table binding for summary initialization.' }
+    $main = $main.Replace($bindingLine, $bindingLine + [string][char]10 + $summaryInit)
 }
 
 if (-not $main.Contains('_devicePresence.Apply(found);')) {
     $applyMarker = '            RouterDevicesGrid.Items.Refresh();'
-    if (-not $main.Contains($applyMarker)) { throw 'Could not find ApplyRouterDevices refresh block.' }
+    if (-not $main.Contains($applyMarker)) { throw 'Could not find ApplyRouterDevices grid refresh.' }
     $apply = @'
-            // The connected-device endpoint is a complete successful snapshot.
-            // Only this success path updates presence; failed requests keep the
-            // previous status and last-seen history intact.
+            // Status is taken from the router's explicit per-device DevStatus.
+            // A missing row is "Not listed", never guessed to be Offline.
             _devicePresence.Apply(found);
-            DeviceStatusGrid.Items.Refresh();
             PresenceSummaryText.Text = _devicePresence.Summary;
             RouterDevicesGrid.Items.Refresh();
 '@
@@ -53,48 +59,42 @@ if (-not $main.Contains('_devicePresence.Apply(found);')) {
 
 $xamlPath = Join-Path $source 'MainWindow.xaml'
 $xaml = [IO.File]::ReadAllText($xamlPath)
-if (-not $xaml.Contains('x:Name="DeviceStatusGrid"')) {
-    $tab = @'
-            <TabItem Header="Device Status">
-                <Grid Margin="18">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0" Margin="0,0,0,12">
-                        <TextBlock Text="Device presence and last-seen history" FontSize="22" FontWeight="SemiBold" Foreground="#172033"/>
-                        <TextBlock x:Name="PresenceSummaryText" Text="Connect to your Huawei router and refresh its device list to check presence." TextWrapping="Wrap" Margin="0,6,0,8" Foreground="#475569"/>
-                        <Button Content="Refresh presence from router" Click="HuaweiRefreshButton_Click" HorizontalAlignment="Left" Padding="12,6" Margin="0,0,0,8"/>
-                        <TextBlock Text="Online means the device appears in the latest successful router connected-device snapshot. Offline means it was previously observed but is absent from that snapshot. Devices are marked Not checked after restarting NetWatch until the next successful refresh. This status is based on the router report, not an ICMP ping." TextWrapping="Wrap" Foreground="#64748B"/>
-                    </StackPanel>
-                    <DataGrid x:Name="DeviceStatusGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" AlternationCount="2">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Device name" Binding="{Binding DeviceName}" Width="*"/>
-                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="105"/>
-                            <DataGridTextColumn Header="IP address" Binding="{Binding IpAddress}" Width="145"/>
-                            <DataGridTextColumn Header="MAC address" Binding="{Binding MacAddress}" Width="170"/>
-                            <DataGridTextColumn Header="Connection" Binding="{Binding Connection}" Width="100"/>
-                            <DataGridTextColumn Header="Last seen" Binding="{Binding LastSeenText}" Width="155"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Grid>
-            </TabItem>
 
-'@
-    $tab = $tab.Replace(([string][char]13 + [string][char]10), [string][char]10)
-    $marker = '            <TabItem Header="Domains">'
-    if (-not $xaml.Contains($marker)) { throw 'Could not find Domains tab insertion point.' }
-    $xaml = $xaml.Replace($marker, $tab + $marker)
+$routerStatus = '                        <TextBlock x:Name="RouterStatusText" Text="Not connected. The router list is read only until you connect." TextWrapping="Wrap" Foreground="#475569" Margin="0,0,0,6"/>'
+if (-not $xaml.Contains('x:Name="PresenceSummaryText"')) {
+    if (-not $xaml.Contains($routerStatus)) { throw 'Could not locate RouterStatusText in Huawei Router tab.' }
+    $xaml = $xaml.Replace($routerStatus, $routerStatus + [string][char]10 +
+        '                        <TextBlock x:Name="PresenceSummaryText" Text="Device status is read from the router. Connect and refresh to load the current values." TextWrapping="Wrap" Foreground="#64748B" Margin="0,0,0,8"/>')
 }
+
+$xaml = $xaml.Replace('Header="Device name" Binding="{Binding Host}"', 'Header="Device name" Binding="{Binding DeviceName}"')
+$xaml = $xaml.Replace('Header="Connection" Binding="{Binding Port}"', 'Header="Port ID" Binding="{Binding Connection}"')
+
+if (-not $xaml.Contains('Header="Device status"')) {
+    $deviceNameColumn = '<DataGridTextColumn Header="Device name" Binding="{Binding DeviceName}" Width="*"/>'
+    if (-not $xaml.Contains($deviceNameColumn)) { throw 'Could not locate Huawei device-name column.' }
+    $statusColumns = $deviceNameColumn + [string][char]10 +
+        '                            <DataGridTextColumn Header="Device status" Binding="{Binding Status}" Width="105"/>' + [string][char]10 +
+        '                            <DataGridTextColumn Header="Connection duration" Binding="{Binding ConnectionDuration}" Width="145"/>' + [string][char]10
+    $xaml = $xaml.Replace($deviceNameColumn, $statusColumns)
+}
+
+if (-not $xaml.Contains('Header="Last seen"')) {
+    $typeColumn = '<DataGridTextColumn Header="Type" Binding="{Binding DeviceType}" Width="120"/>'
+    if (-not $xaml.Contains($typeColumn)) { throw 'Could not locate Huawei device type column.' }
+    $xaml = $xaml.Replace($typeColumn, $typeColumn + [string][char]10 +
+        '                            <DataGridTextColumn Header="Last seen" Binding="{Binding LastSeenText}" Width="155"/>')
+}
+
 [IO.File]::WriteAllText($xamlPath, $xaml, (New-Object System.Text.UTF8Encoding($false)))
 
 $assemblyPath = Join-Path $source 'Properties\AssemblyInfo.cs'
 $assembly = [IO.File]::ReadAllText($assemblyPath)
-$assembly = $assembly.Replace('0.5.11.0', '0.5.12.0')
+$assembly = $assembly.Replace('0.5.12.0', '0.5.13.0')
 [IO.File]::WriteAllText($assemblyPath, $assembly, (New-Object System.Text.UTF8Encoding($false)))
 
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.12.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.12.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.13.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.13.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
 Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'installer\NetWatch.iss') -Destination (Join-Path $env:SOURCE_DIR 'installer\NetWatch.iss') -Force
 
-Write-Host 'Applied NetWatch v0.5.12 router-backed device presence and local last-seen history.'
+Write-Host 'Applied NetWatch v0.5.13 router-reported status in the Huawei Router table.'

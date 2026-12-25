@@ -9,8 +9,8 @@ using System.Text;
 namespace NetWatch
 {
     /// <summary>
-    /// A device observed in a successful Huawei connected-device snapshot.
-    /// "Online" means the router currently reports the device in that list.
+    /// A router-reported device row plus local last-seen history.
+    /// Status is taken only from the router's DevStatus field.
     /// </summary>
     public sealed class DevicePresenceRecord
     {
@@ -19,6 +19,7 @@ namespace NetWatch
         public string IpAddress { get; set; }
         public string MacAddress { get; set; }
         public string Connection { get; set; }
+        public string ConnectionDuration { get; set; }
         public string DeviceType { get; set; }
         public string Status { get; set; }
         public DateTime LastSeen { get; set; }
@@ -28,15 +29,16 @@ namespace NetWatch
             get
             {
                 return LastSeen == DateTime.MinValue
-                    ? "Never observed"
+                    ? "Not recorded"
                     : LastSeen.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture);
             }
         }
     }
 
     /// <summary>
-    /// Keeps a local device-presence history from successful router snapshots.
-    /// No router credentials, cookies, tokens, or browsing data are stored.
+    /// Keeps a local device inventory and last-seen history. Online/offline
+    /// state is never inferred from presence/absence in a response; it must
+    /// come from the router's explicit per-device status field.
     /// </summary>
     public sealed class DevicePresenceTracker
     {
@@ -45,7 +47,7 @@ namespace NetWatch
         public ObservableCollection<DevicePresenceRecord> Items { get; private set; }
         public int OnlineCount { get; private set; }
         public int OfflineCount { get; private set; }
-        public int NotCheckedCount { get; private set; }
+        public int OtherCount { get; private set; }
 
         public string Summary
         {
@@ -53,8 +55,8 @@ namespace NetWatch
             {
                 return "Online: " + OnlineCount +
                     "    Offline: " + OfflineCount +
-                    "    Not checked: " + NotCheckedCount +
-                    "    |    Status is based on the latest successful router device-list refresh.";
+                    "    Not verified: " + OtherCount +
+                    "    |    Status comes directly from the router's Device Status field.";
             }
         }
 
@@ -77,10 +79,9 @@ namespace NetWatch
         }
 
         /// <summary>
-        /// Apply one complete, successful router snapshot. Devices in the
-        /// snapshot become Online; previously observed devices missing from
-        /// that snapshot become Offline. A failed router request must not call
-        /// this method, so an outage never marks every device offline.
+        /// Apply a successful router snapshot. The device's status is copied
+        /// from the router. A missing row becomes Not listed, not Offline.
+        /// A failed router request must not call this method.
         /// </summary>
         public void Apply(IEnumerable<HuaweiRouterDevice> snapshot)
         {
@@ -112,6 +113,7 @@ namespace NetWatch
                         IpAddress = String.Empty,
                         MacAddress = String.Empty,
                         Connection = String.Empty,
+                        ConnectionDuration = String.Empty,
                         DeviceType = String.Empty,
                         Status = "Not checked",
                         LastSeen = DateTime.MinValue
@@ -127,17 +129,20 @@ namespace NetWatch
                     item.MacAddress = device.MacAddress.Trim();
                 if (!String.IsNullOrWhiteSpace(device.Port))
                     item.Connection = device.Port.Trim();
+                if (!String.IsNullOrWhiteSpace(device.ConnectionDuration))
+                    item.ConnectionDuration = device.ConnectionDuration.Trim();
                 if (!String.IsNullOrWhiteSpace(device.DeviceType))
                     item.DeviceType = device.DeviceType.Trim();
 
-                item.Status = "Online";
-                item.LastSeen = observedAt;
+                item.Status = HuaweiRouterClient.NormalizeDeviceStatus(device.Status);
+                if (item.Status == "Online")
+                    item.LastSeen = observedAt;
             }
 
             foreach (DevicePresenceRecord item in Items)
             {
                 if (!present.Contains(item.Key))
-                    item.Status = "Offline";
+                    item.Status = "Not listed";
             }
 
             Recount();
@@ -148,7 +153,7 @@ namespace NetWatch
         {
             OnlineCount = Items.Count(x => x.Status == "Online");
             OfflineCount = Items.Count(x => x.Status == "Offline");
-            NotCheckedCount = Items.Count(x => x.Status != "Online" && x.Status != "Offline");
+            OtherCount = Items.Count(x => x.Status != "Online" && x.Status != "Offline");
         }
 
         private void Load()
@@ -164,12 +169,16 @@ namespace NetWatch
                         continue;
 
                     string[] fields = line.Split('\t');
-                    if (fields.Length != 6)
+                    if (fields.Length != 6 && fields.Length != 7)
                         continue;
+
+                    bool hasDuration = fields.Length == 7;
+                    int timestampIndex = hasDuration ? 6 : 5;
+                    string duration = hasDuration ? Decode(fields[5]) : String.Empty;
 
                     long binaryTime;
                     DateTime lastSeen = DateTime.MinValue;
-                    if (Int64.TryParse(fields[5], NumberStyles.Integer,
+                    if (Int64.TryParse(fields[timestampIndex], NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out binaryTime))
                     {
                         try { lastSeen = DateTime.FromBinary(binaryTime); }
@@ -191,6 +200,7 @@ namespace NetWatch
                         MacAddress = mac,
                         Connection = Decode(fields[3]),
                         DeviceType = Decode(fields[4]),
+                        ConnectionDuration = duration,
                         Status = "Not checked",
                         LastSeen = lastSeen
                     });
@@ -218,6 +228,7 @@ namespace NetWatch
                     Encode(item.MacAddress),
                     Encode(item.Connection),
                     Encode(item.DeviceType),
+                    Encode(item.ConnectionDuration),
                     item.LastSeen.ToBinary().ToString(CultureInfo.InvariantCulture)
                 }));
 

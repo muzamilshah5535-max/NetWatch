@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -34,6 +33,8 @@ namespace NetWatch.Tests
                     IpAddress = "192.168.100.22",
                     MacAddress = "aa:bb:cc:dd:ee:22",
                     Port = "LAN1",
+                    Status = "Online",
+                    ConnectionDuration = "0 hour 31 minute",
                     DeviceType = "Computer"
                 };
                 var phone = new HuaweiRouterDevice
@@ -42,28 +43,36 @@ namespace NetWatch.Tests
                     IpAddress = "192.168.100.23",
                     MacAddress = "aa:bb:cc:dd:ee:23",
                     Port = "SSID1",
+                    Status = "Offline",
                     DeviceType = "Mobile"
                 };
 
                 tracker.Apply(new[] { desktop, phone });
                 Check(tracker.Items.Count == 2, "adds devices from a successful router snapshot");
-                Check(tracker.OnlineCount == 2 && tracker.OfflineCount == 0,
-                    "marks all devices in the router snapshot online");
+                Check(tracker.OnlineCount == 1 && tracker.OfflineCount == 1,
+                    "uses the router's explicit online/offline state instead of marking every row online");
 
                 DevicePresenceRecord desktopRecord = tracker.Items.First(x => x.MacAddress == desktop.MacAddress);
+                DevicePresenceRecord phoneRecord = tracker.Items.First(x => x.MacAddress == phone.MacAddress);
                 DateTime lastSeen = desktopRecord.LastSeen;
                 Check(desktopRecord.DeviceName == "OFFICE-PC" &&
                     desktopRecord.IpAddress == "192.168.100.22" &&
-                    desktopRecord.Connection == "LAN1",
-                    "retains router-reported name, IP and connection type");
+                    desktopRecord.Connection == "LAN1" &&
+                    desktopRecord.ConnectionDuration == "0 hour 31 minute",
+                    "retains router-reported name, IP, connection and duration");
+                Check(phoneRecord.Status == "Offline" && phoneRecord.LastSeen == DateTime.MinValue,
+                    "keeps an offline device offline without inventing a last-seen time");
 
-                tracker.Apply(new[] { phone });
+                desktop.Status = "Offline";
+                tracker.Apply(new[] { desktop });
                 Check(desktopRecord.Status == "Offline",
-                    "marks a previously seen device offline when absent from a successful snapshot");
+                    "updates status from the router when a previously online device goes offline");
                 Check(desktopRecord.LastSeen == lastSeen,
-                    "preserves the last-seen time when a device becomes offline");
-                Check(tracker.OnlineCount == 1 && tracker.OfflineCount == 1,
-                    "recounts online and offline devices");
+                    "preserves the last online observation time after the router reports offline");
+                Check(phoneRecord.Status == "Not listed",
+                    "does not mistake a device missing from the latest router list for offline");
+                Check(tracker.OnlineCount == 0 && tracker.OfflineCount == 1 && tracker.OtherCount == 1,
+                    "counts only explicit router online/offline states");
 
                 var reloaded = new DevicePresenceTracker(path);
                 DevicePresenceRecord reloadedDesktop = reloaded.Items.First(x => x.MacAddress == desktop.MacAddress);
@@ -71,7 +80,9 @@ namespace NetWatch.Tests
                 Check(reloadedDesktop.LastSeen == lastSeen,
                     "persists the last-seen timestamp");
                 Check(reloadedDesktop.Status == "Not checked",
-                    "does not assume a device is still online after NetWatch restarts");
+                    "does not assume the previous router status is still current after restart");
+                Check(reloadedDesktop.ConnectionDuration == "0 hour 31 minute",
+                    "persists connection duration for display after restart");
 
                 Console.WriteLine("Device presence tests: " + _passed + " passed, " + _failed + " failed.");
                 Environment.ExitCode = _failed == 0 ? 0 : 1;
