@@ -1,6 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
 
 namespace NetWatch.Tests
 {
@@ -19,8 +24,120 @@ namespace NetWatch.Tests
             }
         }
 
+        private static void TestPersistentHuaweiConnection()
+        {
+            TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            string firstRequest = null;
+            string secondRequest = null;
+            Exception serverError = null;
+            var done = new ManualResetEvent(false);
+
+            Thread server = new Thread(() =>
+            {
+                try
+                {
+                    using (TcpClient accepted = listener.AcceptTcpClient())
+                    using (NetworkStream stream = accepted.GetStream())
+                    {
+                        firstRequest = ReadTestHttpRequest(stream);
+                        WriteTestHttpResponse(stream, "HTTP/1.1 200 OK", "", "0123456789abcdef0123456789abcdef");
+                        secondRequest = ReadTestHttpRequest(stream);
+                        WriteTestHttpResponse(stream, "HTTP/1.1 200 OK",
+                            "Set-Cookie: Cookie=sid=0123456789abcdef0123456789abcdef:Language:english:id=1; path=/\r\n",
+                            "login-ok");
+                    }
+                }
+                catch (Exception ex) { serverError = ex; }
+                finally { done.Set(); }
+            });
+            server.IsBackground = true;
+            server.Start();
+
+            try
+            {
+                using (var connection = new HuaweiPersistentHttpConnection("127.0.0.1", port, false))
+                {
+                    HuaweiWireResponse token = connection.Send("GET", "/asp/GetRandCount.asp", null, null, true);
+                    HuaweiWireResponse login = connection.Send("POST", "/login.cgi",
+                        "UserName=test&PassWord=dGVzdA%3D%3D&Language=english&x.X_HW_Token=0123456789abcdef0123456789abcdef",
+                        "body=Language:english:id=-1", false);
+
+                    Check(token.StatusCode == 200 && token.BodyText == "0123456789abcdef0123456789abcdef",
+                        "persistent router connection reads the token response");
+                    Check(login.StatusCode == 200 && login.GetHeaderValues("Set-Cookie").Count == 1,
+                        "persistent router connection reads the login session cookie");
+                }
+
+                if (!done.WaitOne(TimeSpan.FromSeconds(5)))
+                    Check(false, "router login requests complete on one TCP connection");
+                else
+                {
+                    Check(serverError == null, "mock router accepts both requests on one socket");
+                    Check(firstRequest != null && firstRequest.StartsWith("GET /asp/GetRandCount.asp HTTP/1.1"),
+                        "token request is sent first");
+                    Check(secondRequest != null && secondRequest.StartsWith("POST /login.cgi HTTP/1.1"),
+                        "login submission is sent second on the same accepted socket");
+                    Check(secondRequest != null &&
+                        secondRequest.IndexOf("Cookie: body=Language:english:id=-1", StringComparison.OrdinalIgnoreCase) >= 0,
+                        "login request includes the expected Huawei pre-login cookie");
+                }
+            }
+            catch (Exception ex)
+            {
+                Check(false, "persistent Huawei request test: " + ex.Message);
+            }
+            finally
+            {
+                listener.Stop();
+                done.Dispose();
+            }
+        }
+
+        private static string ReadTestHttpRequest(NetworkStream stream)
+        {
+            var header = new StringBuilder();
+            int state = 0;
+            while (state < 4)
+            {
+                int b = stream.ReadByte();
+                if (b < 0) throw new EndOfStreamException("client closed before next request");
+                header.Append((char)b);
+                if ((state == 0 || state == 2) && b == 13) state++;
+                else if ((state == 1 || state == 3) && b == 10) state++;
+                else state = b == 13 ? 1 : 0;
+            }
+
+            string text = header.ToString();
+            Match contentLengthMatch = Regex.Match(text, @"(?im)^Content-Length:\s*(\d+)");
+            int contentLength = contentLengthMatch.Success ? Int32.Parse(contentLengthMatch.Groups[1].Value) : 0;
+            var body = new byte[contentLength];
+            int offset = 0;
+            while (offset < contentLength)
+            {
+                int read = stream.Read(body, offset, contentLength - offset);
+                if (read <= 0) throw new EndOfStreamException("request body truncated");
+                offset += read;
+            }
+            return text + Encoding.UTF8.GetString(body);
+        }
+
+        private static void WriteTestHttpResponse(NetworkStream stream, string statusLine, string extraHeaders, string body)
+        {
+            byte[] bodyBytes = Encoding.UTF8.GetBytes(body);
+            string header = statusLine + "\r\n" +
+                "Content-Length: " + bodyBytes.Length + "\r\n" +
+                "Connection: keep-alive\r\n" + extraHeaders + "\r\n";
+            byte[] headerBytes = Encoding.ASCII.GetBytes(header);
+            stream.Write(headerBytes, 0, headerBytes.Length);
+            stream.Write(bodyBytes, 0, bodyBytes.Length);
+            stream.Flush();
+        }
+
         private static void Main()
         {
+            TestPersistentHuaweiConnection();
             string tokenPage = "<script>function GetRandCnt() { return '0123456789abcdef0123456789abcdef'; }</script>";
             Check(HuaweiRouterClient.ParseLoginToken(tokenPage) == "0123456789abcdef0123456789abcdef",
                 "extracts the legacy Huawei login token");
