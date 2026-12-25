@@ -4,31 +4,33 @@ NetWatch is a Windows desktop network visibility utility being developed toward 
 
 ## Current release
 
-v0.5.13 adds per-device Online/Offline status to the existing Huawei Router table. Status is read from the router's explicit device-status field. It also shows router-reported connection duration and local last-seen-online time. It does not infer Offline merely because a row is absent from a response.
+v0.5.14 corrects the Huawei USERDevice field mapping. It reads status from DevStatus (argument 6), connection medium from PortType (argument 7), connection time from Time (argument 8), and DeviceType from argument 12. Optional per-device send/receive byte counters are parsed when the router provides them.
 
-The previous known-good router synchronization was confirmed by the user on v0.5.10. The v0.5.13 workflow preserves the persistent Huawei login implementation and runs parser, presence-history, app startup, installer, and uninstaller tests.
+The v0.5.13 release used incorrect positional indexes, which caused the router's DevType to appear as Not reported, PortType to appear as connection duration, and IPv6Enabled to appear as device type. v0.5.14 corrects these mappings and adds regression tests that use the actual Huawei field order.
 
 ## Current capabilities
 
 - Local IPv4 device discovery with IP and MAC information.
 - Device-name lookup using reverse DNS and Windows NetBIOS.
 - Huawei HG8145V5 / GI2907V5 connected-device synchronization where supported by firmware.
-- Router-reported per-device status in the Huawei Router table.
-- Local last-seen-online history and router-reported connection duration.
+- Router-reported per-device Online/Offline status in the Huawei Router table.
+- Router-reported connection type and duration.
+- Local last-seen-online history.
+- Optional per-device traffic byte counters when the router response supplies them.
 - Optional local DNS listener and DNS-query metadata.
 - Copyable router diagnostics that exclude passwords and session cookies.
 
-## Status interpretation
+## Status and traffic interpretation
 
-Online/Offline comes from the router's own DevStatus value. Not reported means the response has no recognized status. Not listed means a previously seen device was omitted from the latest router response, which is not treated as proof it is offline. Last seen records when NetWatch last received an Online status from the router.
+Online/Offline comes from the router's DevStatus field. Not reported means the response has no recognized status. Not listed means a previously seen device was omitted from the latest router response, which is not treated as proof it is offline. Last seen records when NetWatch last received an Online status from the router.
 
-DNS metadata only includes requests sent to NetWatch's local DNS listener. Devices using another resolver, encrypted DNS, a VPN or cached answers may not appear. DNS names are not a complete browsing history. NetWatch does not decrypt HTTPS or collect page contents, messages, credentials or full URLs.
+Per-device download/upload rates are shown only when the router supplies the corresponding USERDevice traffic counters; they are not estimated from IP/MAC discovery. DNS metadata only includes requests sent to NetWatch's local DNS listener. Devices using another resolver, encrypted DNS, a VPN or cached answers may not appear. DNS names are not a complete browsing history. NetWatch does not decrypt HTTPS or collect page contents, messages, credentials or full URLs.
 
 ## Product roadmap
 
-See PRODUCT-ROADMAP.md for the all-in-one IT direction, including domain activity, network health, bandwidth measurements, device management and reporting.
+See PRODUCT-ROADMAP.md for the all-in-one IT direction, including domain activity, network health, device management, reporting and further bandwidth telemetry.
 
-Per-device bandwidth requires trustworthy per-client counters. Device blocking requires exact-firmware access-control validation and read-after-write verification before it can be enabled.
+Device blocking requires exact-firmware access-control validation and read-after-write verification before it can be enabled.
 
 ## Security
 
