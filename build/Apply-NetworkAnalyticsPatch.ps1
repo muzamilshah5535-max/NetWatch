@@ -52,7 +52,7 @@ if (-not $main.Contains('DomainSummaryGrid.ItemsSource = _domainSummary;')) {
 }
 
 # Initialize the router refresh timer and load saved traffic samples.
-$recentBinding = '            RecentGrid.ItemsSource = _events;'
+$main = $main.Replace('_store.LoadRecent(500)', '_store.LoadRecent(5000)')`n$main = $main.Replace('while (_events.Count > 1000)', 'while (_events.Count > 5000)')`n`n$recentBinding = '            RecentGrid.ItemsSource = _events;'
 if (-not $main.Contains('_routerAutoRefreshTimer = new DispatcherTimer();')) {
     if (-not $main.Contains($recentBinding)) { throw 'Could not find recent DNS grid initialization.' }
     $initialize = @'
@@ -212,7 +212,7 @@ if (-not $main.Contains('private void RefreshDomainAnalytics()')) {
                 DomainResultSummary.Text = filtered.Count + " DNS request(s) match the selected filters. A DNS lookup is not proof that a page was opened.";
         }
 
-        private void DomainFilters_Changed(object sender, RoutedEventArgs e)
+        private void DomainFilters_Changed(object sender, TextChangedEventArgs e)
         {
             if (!_updatingDomainFilters)
                 RefreshDomainAnalytics();
