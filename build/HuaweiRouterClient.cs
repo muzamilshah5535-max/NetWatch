@@ -408,6 +408,12 @@ namespace NetWatch
                 if (String.IsNullOrEmpty(mac)) continue;
 
                 string host = NormalizeHost(args[9]);
+                if (String.Equals(host, "Unknown", StringComparison.OrdinalIgnoreCase) && args.Length > 13)
+                {
+                    string routerAlias = NormalizeHost(args[13]);
+                    if (!String.Equals(routerAlias, "Unknown", StringComparison.OrdinalIgnoreCase))
+                        host = routerAlias;
+                }
                 var device = new HuaweiRouterDevice
                 {
                     IpAddress = ip.ToString(),
