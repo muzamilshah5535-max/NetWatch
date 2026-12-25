@@ -33,9 +33,14 @@ namespace NetWatch.Tests
                     IpAddress = "192.168.100.22",
                     MacAddress = "aa:bb:cc:dd:ee:22",
                     Port = "LAN1",
+                    DevType = "Desktop",
                     Status = "Online",
-                    ConnectionDuration = "0 hour 31 minute",
-                    DeviceType = "Computer"
+                    PortType = "ETH",
+                    ConnectionDuration = "0:31",
+                    DeviceType = "Computer",
+                    UserSpecifiedDeviceType = "0",
+                    TrafficSendRateBytesPerSecond = 128000,
+                    TrafficReceiveRateBytesPerSecond = 512000
                 };
                 var phone = new HuaweiRouterDevice
                 {
@@ -43,14 +48,16 @@ namespace NetWatch.Tests
                     IpAddress = "192.168.100.23",
                     MacAddress = "aa:bb:cc:dd:ee:23",
                     Port = "SSID1",
+                    DevType = "Mobile",
                     Status = "Offline",
+                    PortType = "WIFI",
                     DeviceType = "Mobile"
                 };
 
                 tracker.Apply(new[] { desktop, phone });
                 Check(tracker.Items.Count == 2, "adds devices from a successful router snapshot");
                 Check(tracker.OnlineCount == 1 && tracker.OfflineCount == 1,
-                    "uses the router's explicit online/offline state instead of marking every row online");
+                    "uses the router's explicit online/offline state");
 
                 DevicePresenceRecord desktopRecord = tracker.Items.First(x => x.MacAddress == desktop.MacAddress);
                 DevicePresenceRecord phoneRecord = tracker.Items.First(x => x.MacAddress == phone.MacAddress);
@@ -58,8 +65,13 @@ namespace NetWatch.Tests
                 Check(desktopRecord.DeviceName == "OFFICE-PC" &&
                     desktopRecord.IpAddress == "192.168.100.22" &&
                     desktopRecord.Connection == "LAN1" &&
-                    desktopRecord.ConnectionDuration == "0 hour 31 minute",
-                    "retains router-reported name, IP, connection and duration");
+                    desktopRecord.PortType == "ETH" &&
+                    desktopRecord.ConnectionDuration == "0:31" &&
+                    desktopRecord.DeviceTypeDisplay == "Computer",
+                    "retains router-reported name, IP, port type, duration and device type");
+                Check(desktopRecord.DownloadRateText == "512,000 B/s" &&
+                    desktopRecord.UploadRateText == "128,000 B/s",
+                    "shows received and sent per-device counters in the correct direction");
                 Check(phoneRecord.Status == "Offline" && phoneRecord.LastSeen == DateTime.MinValue,
                     "keeps an offline device offline without inventing a last-seen time");
 
@@ -81,8 +93,10 @@ namespace NetWatch.Tests
                     "persists the last-seen timestamp");
                 Check(reloadedDesktop.Status == "Not checked",
                     "does not assume the previous router status is still current after restart");
-                Check(reloadedDesktop.ConnectionDuration == "0 hour 31 minute",
-                    "persists connection duration for display after restart");
+                Check(reloadedDesktop.ConnectionDuration == "0:31" &&
+                    reloadedDesktop.PortType == "ETH" &&
+                    reloadedDesktop.TrafficReceiveRateBytesPerSecond == 512000,
+                    "persists connection details and optional per-device rates");
 
                 Console.WriteLine("Device presence tests: " + _passed + " passed, " + _failed + " failed.");
                 Environment.ExitCode = _failed == 0 ? 0 : 1;
