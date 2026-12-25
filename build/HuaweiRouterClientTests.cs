@@ -187,7 +187,7 @@ namespace NetWatch.Tests
                 "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.3\",\"192.168.100.23\",\"aa:bb:cc:dd:ee:03\",\"SSID1\",\"IPv4\",\"Mobile\",\"Offline\",\"WIFI\",\"\",\"PHONE\\x2cLIVINGROOM\",\"1\",\"1\",\"Mobile\",\"\",\"0\",\"0\",\"0\",\"0\");" +
                 "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.4\",\"192.168.100.24\",\"--\",\"SSID1\",\"IPv4\",\"Mobile\",\"Online\",\"WIFI\",\"\",\"NO-MAC\",\"1\",\"1\",\"Mobile\",\"\",\"0\",\"0\",\"0\",\"0\");" +
                 "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.5\",\"255.255.255.255\",\"aa:bb:cc:dd:ee:05\",\"LAN1\",\"IPv4\",\"Desktop\",\"Online\",\"ETH\",\"\",\"BROADCAST\",\"1\",\"1\",\"Computer\",\"\",\"0\",\"0\",\"0\",\"0\");" +
-                "new USERDeviceNew(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.6\",\"192.168.100.25\",\"aa:bb:cc:dd:ee:06\",\"SSID5\",\"IPv4\",\"Mobile\",\"Offline\",\"WIFI\",\"\",\"--\",\"1\",\"1\",\"Mobile\",\"PHONE-KITCHEN\",\"0\",\"0\",\"aa:bb:cc:dd:ee:26\");" +
+                "new USERDeviceNew(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.6\",\"192.168.100.25\",\"--\",\"SSID5\",\"IPv4\",\"Mobile\",\"Offline\",\"WIFI\",\"\",\"--\",\"1\",\"1\",\"Mobile\",\"PHONE-KITCHEN\",\"0\",\"0\",\"aa:bb:cc:dd:ee:26\");" +
                 "</script>";
             IList<HuaweiRouterDevice> devices = HuaweiRouterClient.ParseDevices(page);
             Check(devices.Count == 3, "filters invalid MAC and limited-broadcast rows while accepting USERDeviceNew");
