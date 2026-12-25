@@ -100,43 +100,44 @@ namespace NetWatch
 
         private void LoginCore()
         {
-            string randCountError = null;
+            string token;
             try
             {
-                LoginWithRandCountEndpoint();
-                return;
+                token = GetRandCountToken();
             }
-            catch (Exception ex)
+            catch (Exception tokenError)
             {
-                randCountError = ex.Message;
+                // Only fall back to the legacy page-token flow when the public
+                // token endpoint itself is unavailable. Do not submit a second
+                // set of credentials after login.cgi has already rejected the
+                // first attempt; Huawei firmware may temporarily lock accounts.
+                try
+                {
+                    LoginWithLegacyLoginPage();
+                    return;
+                }
+                catch (Exception legacyError)
+                {
+                    throw new InvalidOperationException(
+                        "Could not obtain a Huawei login token. GetRandCount endpoint: " +
+                        tokenError.Message + " Legacy /login.asp endpoint: " + legacyError.Message);
+                }
             }
 
-            string legacyError;
-            try
-            {
-                LoginWithLegacyLoginPage();
-                return;
-            }
-            catch (Exception ex)
-            {
-                legacyError = ex.Message;
-            }
-
-            throw new InvalidOperationException(
-                "Huawei login failed using both supported login flows. " +
-                "GetRandCount flow: " + randCountError + " " +
-                "Legacy /login.asp flow: " + legacyError +
-                " Check that the router address and web-panel account are correct, and that this protocol (HTTP/HTTPS) is enabled on the router.");
+            // On HG8145V5 firmware the web UI sends this exact pre-login cookie
+            // on BOTH the token request and login.cgi. The older NetWatch builds
+            // used an extra ':Language:' segment and omitted the token-request
+            // cookie, which caused HTTP 200 responses without an authenticated
+            // session being issued.
+            SubmitLogin(token, BuildPreLoginCookie("english"), true);
         }
 
-        private void LoginWithRandCountEndpoint()
+        private string GetRandCountToken()
         {
+            string preLoginCookie = BuildPreLoginCookie("english");
             string token;
-            // Huawei's newer UI gets the one-time token without a cookie. The
-            // same HttpClient is deliberately used for the following /login.cgi
-            // request so its keep-alive connection can be reused.
-            using (var emptyContent = new ByteArrayContent(new byte[0]))
-            using (var response = Send(HttpMethod.Post, "/asp/GetRandCount.asp", emptyContent, null))
+            using (var content = new FormUrlEncodedContent(new Dictionary<string, string>()))
+            using (var response = Send(HttpMethod.Post, "/asp/GetRandCount.asp", content, preLoginCookie))
             {
                 string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 if (!response.IsSuccessStatusCode)
@@ -147,13 +148,13 @@ namespace NetWatch
 
             if (String.IsNullOrEmpty(token))
                 throw new InvalidOperationException("/asp/GetRandCount.asp did not return a valid login token.");
-            SubmitLogin(token, BuildPreLoginCookie("english"), true);
+            return token;
         }
 
         internal static string BuildPreLoginCookie(string language)
         {
             string safeLanguage = String.IsNullOrWhiteSpace(language) ? "english" : language.Trim();
-            return "Cookie=body:Language:" + safeLanguage + ":id=-1";
+            return "Cookie=body:" + safeLanguage + ":id=-1";
         }
 
         private void LoginWithLegacyLoginPage()
@@ -185,26 +186,28 @@ namespace NetWatch
             if (includeLanguage)
                 fields.Add("Language", "english");
 
-            IEnumerable<string> setCookies;
+            IList<string> setCookies;
             int loginStatus;
             string responseBody;
             using (var content = new FormUrlEncodedContent(fields))
             using (var response = Send(HttpMethod.Post, "/login.cgi", content, preLoginCookie))
             {
                 responseBody = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-                setCookies = response.Headers.Contains("Set-Cookie")
-                    ? response.Headers.GetValues("Set-Cookie").ToArray()
-                    : new string[0];
+                setCookies = ReadSessionCookieHeaders(response);
                 loginStatus = (int)response.StatusCode;
             }
 
             string allCookies = String.Join(";", setCookies);
             string sid = ParseSessionId(allCookies);
             string cookie = ParseSessionCookie(setCookies);
+            int accountId = ParseSessionAccountId(allCookies);
             if (String.IsNullOrEmpty(sid))
                 throw new InvalidOperationException("/login.cgi returned HTTP " + loginStatus +
-                    " but no Huawei session cookie. " + ExtractLoginFailureHint(responseBody) +
-                    " The login request now uses the Huawei language pre-login cookie and same-client keep-alive flow.");
+                    " but supplied no sid in Set-Cookie or Set-Cookie2. " +
+                    ExtractLoginFailureHint(responseBody) +
+                    " This build sends the HG8145V5-tested pre-login cookie on both requests.");
+            if (accountId < 0)
+                throw new InvalidOperationException("/login.cgi returned an anonymous Huawei session (id=-1), not an authenticated account. Verify that the username and password are the same web-management credentials that successfully sign in to this router. Do not keep retrying; some Huawei firmware temporarily locks an account after repeated failures.");
 
             _sid = sid;
             _sessionCookie = cookie;
@@ -252,7 +255,7 @@ namespace NetWatch
                 if (!String.IsNullOrEmpty(cookie))
                     request.Headers.TryAddWithoutValidation("Cookie", cookie);
 
-                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.7");
+                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.8");
                 request.Headers.TryAddWithoutValidation("Connection", "keep-alive");
                 request.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
 
@@ -327,6 +330,28 @@ namespace NetWatch
             if (String.IsNullOrEmpty(setCookieHeader)) return null;
             Match match = SessionIdPattern.Match(setCookieHeader);
             return match.Success ? match.Groups[1].Value : null;
+        }
+
+        internal static int ParseSessionAccountId(string setCookieHeader)
+        {
+            if (String.IsNullOrEmpty(setCookieHeader)) return -1;
+            Match match = Regex.Match(setCookieHeader, @":id=(-?\\d+)", RegexOptions.IgnoreCase);
+            int accountId;
+            return match.Success && Int32.TryParse(match.Groups[1].Value, out accountId)
+                ? accountId
+                : -1;
+        }
+
+        private static IList<string> ReadSessionCookieHeaders(HttpResponseMessage response)
+        {
+            var values = new List<string>();
+            if (response == null) return values;
+            IEnumerable<string> headers;
+            if (response.Headers.TryGetValues("Set-Cookie", out headers))
+                values.AddRange(headers);
+            if (response.Headers.TryGetValues("Set-Cookie2", out headers))
+                values.AddRange(headers);
+            return values;
         }
 
         internal static string ParseSessionCookie(IEnumerable<string> setCookieHeaders)
