@@ -76,7 +76,7 @@ if (-not $main.Contains('_routerAutoRefreshTimer = new DispatcherTimer();')) {
 }
 
 # Refresh domain analytics once persisted history has loaded.
-$loadMarker = '            foreach (var item in _store.LoadRecent(500))' + [string][char]10 + '                _events.Add(item);'
+$loadMarker = '            foreach (var item in _store.LoadRecent(5000))' + [string][char]10 + '                _events.Add(item);'
 if (-not $main.Contains('            RefreshDomainAnalytics();' + [string][char]10 + '            _monitor.DomainObserved')) {
     if (-not $main.Contains($loadMarker)) { throw 'Could not locate initial DNS history load.' }
     $main = $main.Replace($loadMarker, $loadMarker + [string][char]10 + '            RefreshDomainAnalytics();')
