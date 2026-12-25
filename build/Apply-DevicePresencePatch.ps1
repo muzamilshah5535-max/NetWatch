@@ -64,6 +64,7 @@ if (-not $xaml.Contains('x:Name="DeviceStatusGrid"')) {
                     <StackPanel Grid.Row="0" Margin="0,0,0,12">
                         <TextBlock Text="Device presence and last-seen history" FontSize="22" FontWeight="SemiBold" Foreground="#172033"/>
                         <TextBlock x:Name="PresenceSummaryText" Text="Connect to your Huawei router and refresh its device list to check presence." TextWrapping="Wrap" Margin="0,6,0,8" Foreground="#475569"/>
+                        <Button Content="Refresh presence from router" Click="HuaweiRefreshButton_Click" HorizontalAlignment="Left" Padding="12,6" Margin="0,0,0,8"/>
                         <TextBlock Text="Online means the device appears in the latest successful router connected-device snapshot. Offline means it was previously observed but is absent from that snapshot. Devices are marked Not checked after restarting NetWatch until the next successful refresh. This status is based on the router report, not an ICMP ping." TextWrapping="Wrap" Foreground="#64748B"/>
                     </StackPanel>
                     <DataGrid x:Name="DeviceStatusGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" AlternationCount="2">
