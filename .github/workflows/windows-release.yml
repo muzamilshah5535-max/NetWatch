@@ -2,7 +2,7 @@ name: NetWatch Windows installer
 
 on:
   push:
-    branches: [main, feature/huawei-router-integration, fix/router-tab-device-status, fix/huawei-userdevice-field-order]
+    branches: [main, feature/huawei-router-integration, fix/router-tab-device-status, fix/huawei-userdevice-field-order, feature/device-domain-analytics]
   workflow_dispatch:
 
 permissions:
@@ -72,6 +72,12 @@ jobs:
           & (Join-Path $env:GITHUB_WORKSPACE 'build\Apply-DevicePresencePatch.ps1')
           if (-not $?) { throw 'Device presence source patch failed.' }
 
+      - name: Apply domain and traffic analytics
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE 'build\Apply-NetworkAnalyticsPatch.ps1')
+          if (-not $?) { throw 'Network analytics source patch failed.' }
+
       - name: Run device presence history regression tests
         shell: pwsh
         run: |
@@ -86,6 +92,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Device presence tracker test compilation failed.' }
           & $presenceTestExe
           if ($LASTEXITCODE -ne 0) { throw 'Device presence tracker regression tests failed.' }
+
+      - name: Run domain and traffic analytics regression tests
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw 'Visual Studio locator (vswhere.exe) was not found.' }
+          $vs = & $vswhere -latest -products '*' -property installationPath
+          if (-not $vs) { throw 'Visual Studio Build Tools installation was not found.' }
+          $csc = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
+          if (-not (Test-Path $csc)) { throw "C# compiler not found: $csc" }
+          $analyticsTestExe = Join-Path $env:RUNNER_TEMP 'NetworkAnalyticsTests.exe'
+          & $csc /nologo /langversion:7.3 /target:exe "/out:$analyticsTestExe" /reference:System.dll /reference:System.Core.dll /reference:System.Net.Http.dll (Join-Path $env:GITHUB_WORKSPACE 'build\HuaweiRouterClient.cs') (Join-Path $env:SOURCE_DIR 'src\NetWatch\DomainEvent.cs') (Join-Path $env:SOURCE_DIR 'src\NetWatch\DomainEventStore.cs') (Join-Path $env:GITHUB_WORKSPACE 'build\NetworkAnalytics.cs') (Join-Path $env:GITHUB_WORKSPACE 'build\NetworkAnalyticsTests.cs')
+          if ($LASTEXITCODE -ne 0) { throw 'Network analytics regression test compilation failed.' }
+          & $analyticsTestExe
+          if ($LASTEXITCODE -ne 0) { throw 'Network analytics regression tests failed.' }
 
       - name: Run C# DNS parser regression tests
         shell: pwsh
@@ -170,7 +191,7 @@ jobs:
           $dist = Join-Path $env:SOURCE_DIR 'installer\dist'
           $setup = Join-Path $dist 'NetWatch-Setup.exe'
           if (-not (Test-Path $setup)) { throw 'NetWatch-Setup.exe was not generated.' }
-          $portable = Join-Path $dist 'NetWatch-Portable-v0.5.14.zip'
+          $portable = Join-Path $dist 'NetWatch-Portable-v0.5.15.zip'
           Compress-Archive -Path (Join-Path $env:SOURCE_DIR 'installer\payload\*') -DestinationPath $portable -Force
           Write-Host "Installer: $setup"
           Write-Host "Portable package: $portable"
@@ -193,10 +214,10 @@ jobs:
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: NetWatch-Windows-0.5.14
+          name: NetWatch-Windows-0.5.15
           path: |
             ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Setup.exe
-            ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Portable-v0.5.14.zip
+            ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Portable-v0.5.15.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -207,11 +228,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $dist = Join-Path $env:SOURCE_DIR 'installer\dist'
-          $tag = "v0.5.14-build.$env:GITHUB_RUN_NUMBER"
+          $tag = "v0.5.15-build.$env:GITHUB_RUN_NUMBER"
           gh release create $tag `
             (Join-Path $dist 'NetWatch-Setup.exe') `
-            (Join-Path $dist 'NetWatch-Portable-v0.5.14.zip') `
-            --title "NetWatch 0.5.14 build $env:GITHUB_RUN_NUMBER" `
+            (Join-Path $dist 'NetWatch-Portable-v0.5.15.zip') `
+            --title "NetWatch 0.5.15 build $env:GITHUB_RUN_NUMBER" `
             --notes-file (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') `
             --latest
           if ($LASTEXITCODE -ne 0) { throw 'GitHub Release publishing failed.' }
