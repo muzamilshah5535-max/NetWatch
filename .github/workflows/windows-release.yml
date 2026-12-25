@@ -2,7 +2,7 @@ name: NetWatch Windows installer
 
 on:
   push:
-    branches: [main, feature/huawei-router-integration, fix/router-tab-device-status, fix/huawei-userdevice-field-order]
+    branches: [main, feature/huawei-router-integration, fix/router-tab-device-status, fix/huawei-userdevice-field-order, feature/device-domain-analytics]
   workflow_dispatch:
 
 permissions:
@@ -53,6 +53,15 @@ jobs:
           "SOURCE_DIR=$source" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "NETWATCH_EXTRACT=$extract" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Verified source archive SHA-256: $hash"
+
+      - name: Upload reconstructed source for next-feature review
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetWatch-source-review
+          path: |
+            ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\src\NetWatch
+            ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\tests
+          if-no-files-found: error
 
       - name: Apply device-name enhancement
         shell: pwsh
