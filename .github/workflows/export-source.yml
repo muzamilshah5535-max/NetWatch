@@ -1,0 +1,53 @@
+name: Export verified NetWatch source snapshot
+
+on:
+  push:
+    branches:
+      - feature/huawei-router-integration
+
+permissions:
+  contents: read
+
+jobs:
+  export-source:
+    runs-on: windows-2022
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Reconstruct and verify original source archive
+        shell: pwsh
+        run: |
+          $segments = @(
+            '.build-source/netwatch-source.zip.b64.part01',
+            '.build-source/netwatch-source.zip.b64.02',
+            '.build-source/netwatch-source.zip.b64.03',
+            '.build-source/netwatch-source.zip.b64.04a',
+            '.build-source/netwatch-source.zip.b64.04b',
+            '.build-source/netwatch-source.zip.b64.05',
+            '.build-source/netwatch-source.zip.b64.06',
+            '.build-source/netwatch-source.zip.b64.07',
+            '.build-source/netwatch-source.zip.b64.08'
+          )
+          $pieces = foreach ($segment in $segments) {
+            if (-not (Test-Path $segment)) { throw "Missing archive segment: $segment" }
+            (Get-Content -LiteralPath $segment -Raw).Trim()
+          }
+          $b64 = [string]::Concat($pieces)
+          if ($b64.Length -ne 45188) { throw "Unexpected Base64 length: $($b64.Length)" }
+          $bytes = [Convert]::FromBase64String($b64)
+          $archive = Join-Path $env:RUNNER_TEMP 'NetWatch_Windows10_v0.5.2_Source.zip'
+          [IO.File]::WriteAllBytes($archive, $bytes)
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = 'f3790c6e696ca06f467a87e872410b2dd51aa609594fd0a2c8d45dea6f6873b3'
+          if ($hash -ne $expected) { throw "Source ZIP SHA-256 mismatch. Expected $expected, got $hash" }
+          "Verified source archive SHA-256: $hash" | Write-Host
+          "SOURCE_ARCHIVE=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload source archive for development inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetWatch-Original-Source
+          path: ${{ runner.temp }}\NetWatch_Windows10_v0.5.2_Source.zip
+          if-no-files-found: error
+          retention-days: 7
