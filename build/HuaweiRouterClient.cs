@@ -111,8 +111,9 @@ namespace NetWatch
             using (var wire = new HuaweiPersistentHttpConnection(
                 _host, _baseUri.Port, _baseUri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)))
             {
+                string preLoginCookie = BuildPreLoginCookie("english");
                 HuaweiWireResponse tokenResponse = wire.Send(
-                    "GET", "/asp/GetRandCount.asp", null, null, false);
+                    "GET", "/asp/GetRandCount.asp", null, preLoginCookie, true);
                 string token = ParseRandCountToken(tokenResponse.BodyText);
                 string tokenMethod = "GET";
 
@@ -121,7 +122,7 @@ namespace NetWatch
                 if (String.IsNullOrEmpty(token) && !wire.IsClosed)
                 {
                     tokenResponse = wire.Send(
-                        "POST", "/asp/GetRandCount.asp", String.Empty, null, true);
+                        "POST", "/asp/GetRandCount.asp", String.Empty, preLoginCookie, true);
                     token = ParseRandCountToken(tokenResponse.BodyText);
                     tokenMethod = "POST";
                 }
@@ -151,7 +152,6 @@ namespace NetWatch
                 // This is one credential submission only. Do not cycle through
                 // cookie formats or passwords: Huawei ONTs can temporarily lock
                 // the management login after repeated failures.
-                string preLoginCookie = BuildPreLoginCookie("english");
                 HuaweiWireResponse loginResponse = wire.Send(
                     "POST", "/login.cgi", formBody, preLoginCookie, false);
 

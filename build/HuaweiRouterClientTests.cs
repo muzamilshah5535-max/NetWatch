@@ -78,6 +78,9 @@ namespace NetWatch.Tests
                     Check(serverError == null, "mock router accepts both requests on one socket");
                     Check(firstRequest != null && firstRequest.StartsWith("GET /asp/GetRandCount.asp HTTP/1.1"),
                         "token request is sent first");
+                    Check(firstRequest != null &&
+                        firstRequest.IndexOf("Cookie: body=Language:english:id=-1", StringComparison.OrdinalIgnoreCase) >= 0,
+                        "token request includes the Huawei pre-login cookie");
                     Check(secondRequest != null && secondRequest.StartsWith("POST /login.cgi HTTP/1.1"),
                         "login submission is sent second on the same accepted socket");
                     Check(secondRequest != null &&
