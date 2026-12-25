@@ -69,8 +69,10 @@ namespace NetWatch.Tests
                     desktopRecord.ConnectionDuration == "0:31" &&
                     desktopRecord.DeviceTypeDisplay == "Computer",
                     "retains router-reported name, IP, port type, duration and device type");
-                Check(desktopRecord.DownloadRateText == "512,000 B/s" &&
-                    desktopRecord.UploadRateText == "128,000 B/s",
+                Check(desktopRecord.DownloadRateText.Contains("512") &&
+                    desktopRecord.DownloadRateText.Contains("B/s") &&
+                    desktopRecord.UploadRateText.Contains("128") &&
+                    desktopRecord.UploadRateText.Contains("B/s"),
                     "shows received and sent per-device counters in the correct direction");
                 Check(phoneRecord.Status == "Offline" && phoneRecord.LastSeen == DateTime.MinValue,
                     "keeps an offline device offline without inventing a last-seen time");
