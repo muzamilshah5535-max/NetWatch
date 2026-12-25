@@ -4,7 +4,7 @@ NetWatch is a Windows desktop network visibility utility being developed toward 
 
 ## Current release baseline
 
-The known-good baseline is v0.5.10. The v0.5.12 development branch adds a Device Status view based on successful Huawei connected-device snapshots and a local last-seen history. The Windows workflow builds a WPF application, runs parser and regression tests, smoke-tests startup, creates an installer and portable ZIP, and tests installation/uninstallation.
+The known-good baseline was v0.5.10. v0.5.12 adds a Device Status view based on successful Huawei connected-device snapshots and a local last-seen history. The Windows workflow builds a WPF application, runs parser and regression tests, smoke-tests startup, creates an installer and portable ZIP, and tests installation/uninstallation.
 
 ## Current capabilities
 
