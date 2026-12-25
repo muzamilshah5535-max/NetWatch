@@ -108,9 +108,10 @@ namespace NetWatch.Tests
                         String.IsNullOrEmpty(legacyEvents[0].DeviceMac));
                     domainStore.Append(eventWithIdentity);
                     string upgradedHeader = File.ReadAllLines(domainPath)[0];
+                    List<DomainEvent> afterUpgrade = domainStore.LoadRecent(10);
                     Check("DNS store upgrades the CSV header without discarding legacy records",
                         upgradedHeader == "timestamp,device_ip,domain,record_type,device_mac,device_name" &&
-                        domainStore.LoadRecent(10).Count == 2);
+                        afterUpgrade.Count == 2 && afterUpgrade.Any(x => x.Domain == "legacy.example"));
                 }
                 finally
                 {

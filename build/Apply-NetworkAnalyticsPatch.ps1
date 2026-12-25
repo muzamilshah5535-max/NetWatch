@@ -466,15 +466,16 @@ if (-not $main.Contains('private void RefreshDomainAnalytics()')) {
     $main = $main.Replace($methodMarker, $methods + [string][char]10 + [string][char]10 + $methodMarker)
 }
 
-$constructorStart = $main.IndexOf('        public MainWindow()')
-$constructorEnd = $main.IndexOf('        private void LoadSettings()', $constructorStart)
-if ($constructorStart -lt 0 -or $constructorEnd -le $constructorStart) { throw 'Could not delimit MainWindow constructor.' }
-$constructor = $main.Substring($constructorStart, $constructorEnd - $constructorStart)
-if (-not $constructor.Contains('RefreshDomainDeviceIdentitySnapshot();')) {
-    $refreshCall = '            RefreshDevices();'
-    if (-not $constructor.Contains($refreshCall)) { throw 'Could not find initial RefreshDevices() call.' }
-    $constructor = $constructor.Replace($refreshCall, $refreshCall + [string][char]10 + '            RefreshDomainDeviceIdentitySnapshot();')
-    $main = $main.Substring(0, $constructorStart) + $constructor + $main.Substring($constructorEnd)
+$refreshStart = $main.IndexOf('        private void RefreshDevices()')
+$refreshEnd = $main.IndexOf('        private void AddOrUpdateDevice(', $refreshStart)
+if ($refreshStart -lt 0 -or $refreshEnd -le $refreshStart) { throw 'Could not delimit RefreshDevices() for identity snapshot refresh.' }
+$refreshMethod = $main.Substring($refreshStart, $refreshEnd - $refreshStart)
+if (-not $refreshMethod.Contains('RefreshDomainDeviceIdentitySnapshot();')) {
+    $refreshUpdateMarker = '            UpdateCounts();'
+    if (-not $refreshMethod.Contains($refreshUpdateMarker)) { throw 'Could not find RefreshDevices() completion marker.' }
+    $refreshMethod = $refreshMethod.Replace($refreshUpdateMarker,
+        '            RefreshDomainDeviceIdentitySnapshot();' + [string][char]10 + $refreshUpdateMarker)
+    $main = $main.Substring(0, $refreshStart) + $refreshMethod + $main.Substring($refreshEnd)
 }
 
 # Shut down background polling and the authenticated router client when the window closes.
@@ -565,19 +566,30 @@ $domainTab = @'
 '@
 $domainTab = $domainTab.Replace(([string][char]13 + [string][char]10), [string][char]10)
 if (-not $domainTab.Contains('Binding="{Binding DeviceMac}"')) {
-    $summaryIpColumn = '                            <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="140"/>'
-    if (-not $domainTab.Contains($summaryIpColumn)) { throw 'Could not find domain summary Device IP column.' }
-    $domainTab = $domainTab.Replace($summaryIpColumn, $summaryIpColumn + [string][char]10 +
-        '                            <DataGridTextColumn Header="Device MAC" Binding="{Binding DeviceMac}" Width="165"/>')
+    $summaryStart = $domainTab.IndexOf('<DataGrid x:Name="DomainSummaryGrid"')
+    $recentStart = $domainTab.IndexOf('<DataGrid x:Name="DomainsGrid"')
+    if ($summaryStart -lt 0 -or $recentStart -le $summaryStart) { throw 'Could not delimit domain summary and recent-event grids.' }
 
+    $summarySection = $domainTab.Substring($summaryStart, $recentStart - $summaryStart)
+    $summaryIpColumn = '                            <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="140"/>'
+    if (-not $summarySection.Contains($summaryIpColumn)) { throw 'Could not find domain summary Device IP column.' }
+    $summarySection = $summarySection.Replace($summaryIpColumn, $summaryIpColumn + [string][char]10 +
+        '                            <DataGridTextColumn Header="Device MAC" Binding="{Binding DeviceMac}" Width="165"/>')
+    $domainTab = $domainTab.Substring(0, $summaryStart) + $summarySection + $domainTab.Substring($recentStart)
+
+    $recentStart = $domainTab.IndexOf('<DataGrid x:Name="DomainsGrid"')
+    $recentEnd = $domainTab.IndexOf('</DataGrid>', $recentStart)
+    if ($recentStart -lt 0 -or $recentEnd -le $recentStart) { throw 'Could not delimit the recent DNS event grid.' }
+    $recentSection = $domainTab.Substring($recentStart, $recentEnd - $recentStart)
     $recentColumns = '                            <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" Width="175"/>' + [string][char]10 +
         '                            <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="140"/>'
-    if (-not $domainTab.Contains($recentColumns)) { throw 'Could not locate recent DNS event columns.' }
-    $domainTab = $domainTab.Replace($recentColumns,
+    if (-not $recentSection.Contains($recentColumns)) { throw 'Could not locate recent DNS event columns.' }
+    $recentSection = $recentSection.Replace($recentColumns,
         '                            <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" Width="175"/>' + [string][char]10 +
         '                            <DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="150"/>' + [string][char]10 +
         '                            <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="130"/>' + [string][char]10 +
         '                            <DataGridTextColumn Header="Device MAC" Binding="{Binding DeviceMac}" Width="160"/>')
+    $domainTab = $domainTab.Substring(0, $recentStart) + $recentSection + $domainTab.Substring($recentEnd)
 }
 $xaml = $xaml.Substring(0, $domainStart) + $domainTab + $xaml.Substring($setupStart)
 
