@@ -56,6 +56,68 @@ namespace NetWatch.Tests
                 Check("domain filter sorts most recent first",
                     filtered.Count == 2 && filtered[0].Timestamp >= filtered[1].Timestamp);
 
+                var identityEvents = new[]
+                {
+                    new DomainEvent { Timestamp = now.AddMinutes(-3), DeviceIp = "192.168.100.11", DeviceMac = "aa:bb:cc:dd:ee:11", DeviceName = "WORKSTATION", Domain = "same.example", RecordType = "A" },
+                    new DomainEvent { Timestamp = now.AddMinutes(-2), DeviceIp = "192.168.100.21", DeviceMac = "aa:bb:cc:dd:ee:11", DeviceName = "WORKSTATION", Domain = "same.example", RecordType = "AAAA" },
+                    new DomainEvent { Timestamp = now.AddMinutes(-1), DeviceIp = "192.168.100.22", DeviceMac = "aa:bb:cc:dd:ee:22", DeviceName = "WORKSTATION", Domain = "same.example", RecordType = "A" }
+                };
+                List<DomainSummaryRecord> identitySummaries =
+                    NetworkAnalytics.SummarizeDomains(identityEvents, names);
+                Check("domain summaries follow MAC identity across DHCP IP changes",
+                    identitySummaries.Count == 2 &&
+                    identitySummaries.Any(x => x.DeviceMac == "aa:bb:cc:dd:ee:11" &&
+                        x.RequestCount == 2 && x.DeviceIp == "192.168.100.21"));
+                Check("same hostname on different MAC addresses remains separate",
+                    identitySummaries.Count == 2 &&
+                    identitySummaries.Select(x => x.DeviceMac).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 2);
+                List<DomainEvent> byMac = NetworkAnalytics.FilterDomainEvents(
+                    identityEvents, "MAC:AABBCCDDEE11", "same.example", null);
+                Check("device filter follows MAC identity across DHCP IP changes",
+                    byMac.Count == 2 && byMac.All(x => x.DeviceMac == "aa:bb:cc:dd:ee:11"));
+
+                string domainPath = Path.Combine(Path.GetTempPath(),
+                    "NetWatch-Domains-" + Guid.NewGuid().ToString("N") + ".csv");
+                try
+                {
+                    var domainStore = new DomainEventStore(domainPath);
+                    var eventWithIdentity = new DomainEvent
+                    {
+                        Timestamp = now,
+                        DeviceIp = "192.168.100.31",
+                        DeviceMac = "aa:bb:cc:dd:ee:31",
+                        DeviceName = "DNS-CLIENT",
+                        Domain = "persist.example",
+                        RecordType = "A"
+                    };
+                    domainStore.Append(eventWithIdentity);
+                    List<DomainEvent> reloadedEvents = domainStore.LoadRecent(10);
+                    Check("DNS store persists event-time MAC and device name",
+                        reloadedEvents.Count == 1 &&
+                        reloadedEvents[0].DeviceMac == eventWithIdentity.DeviceMac &&
+                        reloadedEvents[0].DeviceName == eventWithIdentity.DeviceName);
+
+                    File.WriteAllLines(domainPath, new[]
+                    {
+                        "timestamp,device_ip,domain,record_type",
+                        "\"" + now.ToString("o", System.Globalization.CultureInfo.InvariantCulture) + "\",\"192.168.100.32\",\"legacy.example\",\"AAAA\""
+                    }, new System.Text.UTF8Encoding(false));
+                    List<DomainEvent> legacyEvents = domainStore.LoadRecent(10);
+                    Check("DNS store reads existing four-column history",
+                        legacyEvents.Count == 1 && legacyEvents[0].Domain == "legacy.example" &&
+                        String.IsNullOrEmpty(legacyEvents[0].DeviceMac));
+                    domainStore.Append(eventWithIdentity);
+                    string upgradedHeader = File.ReadAllLines(domainPath)[0];
+                    Check("DNS store upgrades the CSV header without discarding legacy records",
+                        upgradedHeader == "timestamp,device_ip,domain,record_type,device_mac,device_name" &&
+                        domainStore.LoadRecent(10).Count == 2);
+                }
+                finally
+                {
+                    try { if (File.Exists(domainPath)) File.Delete(domainPath); } catch { }
+                    try { if (File.Exists(domainPath + ".tmp")) File.Delete(domainPath + ".tmp"); } catch { }
+                }
+
                 var store = new TrafficHistoryStore(path);
                 var devices = new[]
                 {

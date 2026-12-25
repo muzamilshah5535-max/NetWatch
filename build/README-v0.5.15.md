@@ -17,7 +17,7 @@ Domain activity contains only DNS queries received by NetWatch's optional local 
 
 This is DNS request metadata, not a list of websites visited. A DNS request does not prove that a page was opened and does not reveal a full URL, page path or page contents. A device may not appear when it uses another DNS resolver, encrypted DNS (DoH/DoT/DoQ), a VPN, a cached answer or a direct IP connection.
 
-The current summary associates historical requests with the source IP observed at request time and resolves a display name against the available device inventory. It does not yet persist an event-time MAC/device identity in every DNS record. If DHCP later reassigns an IP address, the current display name may not identify the original device. Use the recorded client IP and timestamp as the primary evidence for each event.
+New DNS events persist the source IP and, when the current inventory has a matching record, the event-time MAC address and device name. Summaries and filters use the MAC address as the device key, so one device can retain its activity when DHCP changes its IP. Events for devices not yet present in the inventory and older four-column history records remain IP-only; their MAC is blank and the display name is not guaranteed to be historical.
 
 ## Traffic history
 

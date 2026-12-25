@@ -103,7 +103,7 @@ jobs:
           $csc = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
           if (-not (Test-Path $csc)) { throw "C# compiler not found: $csc" }
           $analyticsTestExe = Join-Path $env:RUNNER_TEMP 'NetworkAnalyticsTests.exe'
-          & $csc /nologo /langversion:7.3 /target:exe "/out:$analyticsTestExe" /reference:System.dll /reference:System.Core.dll /reference:System.Net.Http.dll (Join-Path $env:GITHUB_WORKSPACE 'build\HuaweiRouterClient.cs') (Join-Path $env:SOURCE_DIR 'src\NetWatch\DomainEvent.cs') (Join-Path $env:GITHUB_WORKSPACE 'build\NetworkAnalytics.cs') (Join-Path $env:GITHUB_WORKSPACE 'build\NetworkAnalyticsTests.cs')
+          & $csc /nologo /langversion:7.3 /target:exe "/out:$analyticsTestExe" /reference:System.dll /reference:System.Core.dll /reference:System.Net.Http.dll (Join-Path $env:GITHUB_WORKSPACE 'build\HuaweiRouterClient.cs') (Join-Path $env:SOURCE_DIR 'src\NetWatch\DomainEvent.cs') (Join-Path $env:SOURCE_DIR 'src\NetWatch\DomainEventStore.cs') (Join-Path $env:GITHUB_WORKSPACE 'build\NetworkAnalytics.cs') (Join-Path $env:GITHUB_WORKSPACE 'build\NetworkAnalyticsTests.cs')
           if ($LASTEXITCODE -ne 0) { throw 'Network analytics regression test compilation failed.' }
           & $analyticsTestExe
           if ($LASTEXITCODE -ne 0) { throw 'Network analytics regression tests failed.' }

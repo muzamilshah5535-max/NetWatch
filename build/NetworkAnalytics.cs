@@ -7,10 +7,17 @@ using System.Text;
 
 namespace NetWatch
 {
+    public sealed class DomainDeviceIdentity
+    {
+        public string MacAddress { get; set; }
+        public string DeviceName { get; set; }
+    }
+
     public sealed class DomainSummaryRecord
     {
         public string DeviceName { get; set; }
         public string DeviceIp { get; set; }
+        public string DeviceMac { get; set; }
         public string Domain { get; set; }
         public int RequestCount { get; set; }
         public DateTime LastSeen { get; set; }
@@ -45,19 +52,41 @@ namespace NetWatch
 
     public static class NetworkAnalytics
     {
+        public static string GetDeviceIdentityKey(string macAddress, string ipAddress)
+        {
+            string mac = (macAddress ?? String.Empty).Trim()
+                .Replace(":", String.Empty).Replace("-", String.Empty);
+            if (mac.Length == 12 && mac.All(Uri.IsHexDigit) &&
+                !String.Equals(mac, "000000000000", StringComparison.OrdinalIgnoreCase) &&
+                !String.Equals(mac, "ffffffffffff", StringComparison.OrdinalIgnoreCase))
+                return "MAC:" + mac.ToUpperInvariant();
+
+            string ip = (ipAddress ?? String.Empty).Trim();
+            return String.IsNullOrWhiteSpace(ip) ? String.Empty : "IP:" + ip.ToUpperInvariant();
+        }
+
+        public static string GetDeviceIdentityKey(DomainEvent item)
+        {
+            return item == null ? String.Empty : GetDeviceIdentityKey(item.DeviceMac, item.DeviceIp);
+        }
+
         public static List<DomainEvent> FilterDomainEvents(
             IEnumerable<DomainEvent> events,
-            string deviceIp,
+            string deviceKey,
             string domainSearch,
             DateTime? since)
         {
-            string ip = (deviceIp ?? String.Empty).Trim();
+            string selectedKey = (deviceKey ?? String.Empty).Trim();
             string search = (domainSearch ?? String.Empty).Trim();
+            bool legacyIpFilter = selectedKey.Length > 0 &&
+                !selectedKey.StartsWith("MAC:", StringComparison.OrdinalIgnoreCase) &&
+                !selectedKey.StartsWith("IP:", StringComparison.OrdinalIgnoreCase);
 
             return (events ?? Enumerable.Empty<DomainEvent>())
                 .Where(e => e != null)
-                .Where(e => String.IsNullOrEmpty(ip) ||
-                    String.Equals(e.DeviceIp, ip, StringComparison.OrdinalIgnoreCase))
+                .Where(e => String.IsNullOrEmpty(selectedKey) ||
+                    String.Equals(GetDeviceIdentityKey(e), selectedKey, StringComparison.OrdinalIgnoreCase) ||
+                    (legacyIpFilter && String.Equals(e.DeviceIp, selectedKey, StringComparison.OrdinalIgnoreCase)))
                 .Where(e => String.IsNullOrEmpty(search) ||
                     (e.Domain ?? String.Empty).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)
                 .Where(e => !since.HasValue || e.Timestamp >= since.Value)
@@ -72,27 +101,35 @@ namespace NetWatch
             var names = deviceNames ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             return (events ?? Enumerable.Empty<DomainEvent>())
                 .Where(e => e != null && !String.IsNullOrWhiteSpace(e.Domain))
-                .GroupBy(e => (e.DeviceIp ?? String.Empty).Trim().ToUpperInvariant() +
-                    "\n" + e.Domain.Trim().ToLowerInvariant())
+                .GroupBy(e => GetDeviceIdentityKey(e) + "\n" + e.Domain.Trim().ToLowerInvariant())
                 .Select(group =>
                 {
-                    DomainEvent first = group.First();
-                    string ip = (first.DeviceIp ?? String.Empty).Trim();
-                    string deviceName;
-                    if (!names.TryGetValue(ip, out deviceName) || String.IsNullOrWhiteSpace(deviceName))
-                        deviceName = "Unknown device";
+                    DomainEvent latest = group.OrderByDescending(e => e.Timestamp).First();
+                    string ip = (latest.DeviceIp ?? String.Empty).Trim();
+                    string mac = (latest.DeviceMac ?? String.Empty).Trim();
+                    string deviceName = (latest.DeviceName ?? String.Empty).Trim();
+                    string inventoryName;
+                    if (String.IsNullOrWhiteSpace(deviceName))
+                    {
+                        if (!names.TryGetValue(ip, out inventoryName) || String.IsNullOrWhiteSpace(inventoryName))
+                            deviceName = "Unknown device";
+                        else
+                            deviceName = inventoryName;
+                    }
 
                     return new DomainSummaryRecord
                     {
                         DeviceIp = ip,
+                        DeviceMac = mac,
                         DeviceName = deviceName,
-                        Domain = first.Domain.Trim(),
+                        Domain = latest.Domain.Trim(),
                         RequestCount = group.Count(),
                         LastSeen = group.Max(e => e.Timestamp)
                     };
                 })
                 .OrderByDescending(x => x.RequestCount)
                 .ThenByDescending(x => x.LastSeen)
+                .ThenBy(x => x.DeviceMac, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(x => x.DeviceIp, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }

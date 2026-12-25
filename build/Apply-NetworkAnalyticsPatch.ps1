@@ -6,6 +6,18 @@ if (-not (Test-Path (Join-Path $source 'NetWatch.csproj'))) {
 }
 
 Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\NetworkAnalytics.cs') -Destination (Join-Path $source 'NetworkAnalytics.cs') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\DomainEventStore.cs') -Destination (Join-Path $source 'DomainEventStore.cs') -Force
+
+$domainEventPath = Join-Path $source 'DomainEvent.cs'
+$domainEvent = [IO.File]::ReadAllText($domainEventPath)
+$deviceIpProperty = '        public string DeviceIp { get; set; }'
+if (-not $domainEvent.Contains('public string DeviceMac { get; set; }')) {
+    if (-not $domainEvent.Contains($deviceIpProperty)) { throw 'Could not find DeviceIp property in DomainEvent.cs.' }
+    $domainEvent = $domainEvent.Replace($deviceIpProperty, $deviceIpProperty + [string][char]10 +
+        '        public string DeviceMac { get; set; }' + [string][char]10 +
+        '        public string DeviceName { get; set; }')
+    [IO.File]::WriteAllText($domainEventPath, $domainEvent, (New-Object System.Text.UTF8Encoding($false)))
+}
 
 $projectPath = Join-Path $source 'NetWatch.csproj'
 $project = [IO.File]::ReadAllText($projectPath)
@@ -35,9 +47,36 @@ if (-not $main.Contains('_trafficHistory')) {
         private readonly TrafficHistoryStore _trafficHistory = new TrafficHistoryStore();
         private DispatcherTimer _routerAutoRefreshTimer;
         private bool _updatingDomainFilters;
+        private volatile Dictionary<string, DomainDeviceIdentity> _domainDeviceIdentityByIp =
+            new Dictionary<string, DomainDeviceIdentity>(StringComparer.OrdinalIgnoreCase);
 '@
     $fields = $fields.Replace(([string][char]13 + [string][char]10), [string][char]10).TrimEnd()
     $main = $main.Replace($fieldMarker, $fieldMarker + [string][char]10 + $fields)
+}
+
+$eventAppendMarker = '            try { _store.Append(item); }'
+if (-not $main.Contains('item.DeviceMac = identity.MacAddress;')) {
+    if (-not $main.Contains($eventAppendMarker)) { throw 'Could not find DNS event persistence line.' }
+    $identityCode = @'
+            if (item != null)
+            {
+                Dictionary<string, DomainDeviceIdentity> identitySnapshot = _domainDeviceIdentityByIp;
+                DomainDeviceIdentity identity;
+                if (identitySnapshot.TryGetValue((item.DeviceIp ?? String.Empty).Trim(), out identity))
+                {
+                    item.DeviceMac = identity.MacAddress ?? String.Empty;
+                    item.DeviceName = String.IsNullOrWhiteSpace(identity.DeviceName)
+                        ? "Unknown device" : identity.DeviceName;
+                }
+                else
+                {
+                    item.DeviceMac = String.Empty;
+                    item.DeviceName = "Unknown device";
+                }
+            }
+'@
+    $identityCode = $identityCode.Replace(([string][char]13 + [string][char]10), [string][char]10)
+    $main = $main.Replace($eventAppendMarker, $identityCode + $eventAppendMarker)
 }
 
 # Bind the new collections after InitializeComponent has created the controls.
@@ -110,6 +149,35 @@ $methodMarker = '        private void RefreshDevices()'
 if (-not $main.Contains('private void RefreshDomainAnalytics()')) {
     if (-not $main.Contains($methodMarker)) { throw 'Could not find insertion point for network analytics methods.' }
     $methods = @'
+        private void RefreshDomainDeviceIdentitySnapshot()
+        {
+            var snapshot = new Dictionary<string, DomainDeviceIdentity>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DeviceRecord device in _devices)
+            {
+                if (String.IsNullOrWhiteSpace(device.IpAddress)) continue;
+                snapshot[device.IpAddress.Trim()] = new DomainDeviceIdentity
+                {
+                    MacAddress = device.MacAddress ?? String.Empty,
+                    DeviceName = device.DeviceName ?? String.Empty
+                };
+            }
+
+            foreach (DevicePresenceRecord device in _devicePresence.Items)
+            {
+                if (String.IsNullOrWhiteSpace(device.IpAddress)) continue;
+                snapshot[device.IpAddress.Trim()] = new DomainDeviceIdentity
+                {
+                    MacAddress = device.MacAddress ?? String.Empty,
+                    DeviceName = device.DeviceName ?? String.Empty
+                };
+            }
+
+            // Publish a completed snapshot atomically; DNS callbacks read this
+            // immutable reference and never touch WPF collections.
+            _domainDeviceIdentityByIp = snapshot;
+        }
+
         private Dictionary<string, string> GetDomainDeviceNames()
         {
             var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -136,27 +204,48 @@ if (-not $main.Contains('private void RefreshDomainAnalytics()')) {
 
             string previous = DomainDeviceFilter.SelectedItem as string;
             var names = GetDomainDeviceNames();
-            var ips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var devices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DomainEvent item in _events)
-                if (!String.IsNullOrWhiteSpace(item.DeviceIp)) ips.Add(item.DeviceIp);
+            {
+                string key = NetworkAnalytics.GetDeviceIdentityKey(item);
+                if (String.IsNullOrWhiteSpace(key)) continue;
+                string name = item.DeviceName;
+                if (String.IsNullOrWhiteSpace(name))
+                    names.TryGetValue(item.DeviceIp ?? String.Empty, out name);
+                if (!devices.ContainsKey(key) ||
+                    String.Equals(devices[key], "Unknown device", StringComparison.OrdinalIgnoreCase))
+                    devices[key] = String.IsNullOrWhiteSpace(name) ? "Unknown device" : name;
+            }
+
             foreach (DeviceRecord item in _devices)
-                if (!String.IsNullOrWhiteSpace(item.IpAddress)) ips.Add(item.IpAddress);
+            {
+                string key = NetworkAnalytics.GetDeviceIdentityKey(item.MacAddress, item.IpAddress);
+                if (String.IsNullOrWhiteSpace(key)) continue;
+                string name = item.DeviceName;
+                if (!devices.ContainsKey(key) ||
+                    String.Equals(devices[key], "Unknown device", StringComparison.OrdinalIgnoreCase))
+                    devices[key] = String.IsNullOrWhiteSpace(name) ? "Unknown device" : name;
+            }
+
             foreach (DevicePresenceRecord item in _devicePresence.Items)
-                if (!String.IsNullOrWhiteSpace(item.IpAddress)) ips.Add(item.IpAddress);
+            {
+                string key = NetworkAnalytics.GetDeviceIdentityKey(item.MacAddress, item.IpAddress);
+                if (String.IsNullOrWhiteSpace(key)) continue;
+                string name = item.DeviceName;
+                if (!devices.ContainsKey(key) ||
+                    String.Equals(devices[key], "Unknown device", StringComparison.OrdinalIgnoreCase))
+                    devices[key] = String.IsNullOrWhiteSpace(name) ? "Unknown device" : name;
+            }
 
             _updatingDomainFilters = true;
             try
             {
                 DomainDeviceFilter.Items.Clear();
                 DomainDeviceFilter.Items.Add("All devices");
-                foreach (string ip in ips.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
-                {
-                    string name;
-                    if (!names.TryGetValue(ip, out name) || String.IsNullOrWhiteSpace(name))
-                        name = "Unknown device";
-                    DomainDeviceFilter.Items.Add(ip + " | " + name);
-                }
+                foreach (KeyValuePair<string, string> device in devices.OrderBy(
+                    x => x.Key, StringComparer.OrdinalIgnoreCase))
+                    DomainDeviceFilter.Items.Add(device.Key + " | " + device.Value);
 
                 if (!String.IsNullOrWhiteSpace(previous) &&
                     DomainDeviceFilter.Items.Contains(previous))
@@ -170,7 +259,7 @@ if (-not $main.Contains('private void RefreshDomainAnalytics()')) {
             }
         }
 
-        private string GetSelectedDomainIp()
+        private string GetSelectedDomainKey()
         {
             string selected = DomainDeviceFilter == null ? null : DomainDeviceFilter.SelectedItem as string;
             if (String.IsNullOrWhiteSpace(selected) ||
@@ -199,8 +288,9 @@ if (-not $main.Contains('private void RefreshDomainAnalytics()')) {
             if (DomainSummaryGrid == null || DomainsGrid == null) return;
 
             PopulateDomainDeviceFilter();
+            RefreshDomainDeviceIdentitySnapshot();
             List<DomainEvent> filtered = NetworkAnalytics.FilterDomainEvents(
-                _events, GetSelectedDomainIp(), DomainSearchBox == null ? String.Empty : DomainSearchBox.Text,
+                _events, GetSelectedDomainKey(), DomainSearchBox == null ? String.Empty : DomainSearchBox.Text,
                 GetDomainTimeFilter());
 
             _filteredDomainEvents.Clear();
@@ -239,13 +329,15 @@ if (-not $main.Contains('private void RefreshDomainAnalytics()')) {
                 };
                 if (dialog.ShowDialog(this) != true) return;
 
-                var lines = new List<string> { "timestamp,device_ip,domain,record_type" };
+                var lines = new List<string> { "timestamp,device_name,device_ip,device_mac,domain,record_type" };
                 foreach (DomainEvent item in _filteredDomainEvents)
                 {
                     lines.Add(String.Join(",", new[]
                     {
                         CsvExportCell(item.Timestamp.ToString("o", System.Globalization.CultureInfo.InvariantCulture)),
+                        CsvExportCell(item.DeviceName),
                         CsvExportCell(item.DeviceIp),
+                        CsvExportCell(item.DeviceMac),
                         CsvExportCell(item.Domain),
                         CsvExportCell(item.RecordType)
                     }));
@@ -374,6 +466,17 @@ if (-not $main.Contains('private void RefreshDomainAnalytics()')) {
     $main = $main.Replace($methodMarker, $methods + [string][char]10 + [string][char]10 + $methodMarker)
 }
 
+$constructorStart = $main.IndexOf('        public MainWindow()')
+$constructorEnd = $main.IndexOf('        private void LoadSettings()', $constructorStart)
+if ($constructorStart -lt 0 -or $constructorEnd -le $constructorStart) { throw 'Could not delimit MainWindow constructor.' }
+$constructor = $main.Substring($constructorStart, $constructorEnd - $constructorStart)
+if (-not $constructor.Contains('RefreshDomainDeviceIdentitySnapshot();')) {
+    $refreshCall = '            RefreshDevices();'
+    if (-not $constructor.Contains($refreshCall)) { throw 'Could not find initial RefreshDevices() call.' }
+    $constructor = $constructor.Replace($refreshCall, $refreshCall + [string][char]10 + '            RefreshDomainDeviceIdentitySnapshot();')
+    $main = $main.Substring(0, $constructorStart) + $constructor + $main.Substring($constructorEnd)
+}
+
 # Shut down background polling and the authenticated router client when the window closes.
 $closedMarker = '            _monitor.Stop();'
 if (-not $main.Contains('if (_routerAutoRefreshTimer != null) _routerAutoRefreshTimer.Stop();')) {
@@ -461,6 +564,21 @@ $domainTab = @'
 
 '@
 $domainTab = $domainTab.Replace(([string][char]13 + [string][char]10), [string][char]10)
+if (-not $domainTab.Contains('Binding="{Binding DeviceMac}"')) {
+    $summaryIpColumn = '                            <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="140"/>'
+    if (-not $domainTab.Contains($summaryIpColumn)) { throw 'Could not find domain summary Device IP column.' }
+    $domainTab = $domainTab.Replace($summaryIpColumn, $summaryIpColumn + [string][char]10 +
+        '                            <DataGridTextColumn Header="Device MAC" Binding="{Binding DeviceMac}" Width="165"/>')
+
+    $recentColumns = '                            <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" Width="175"/>' + [string][char]10 +
+        '                            <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="140"/>'
+    if (-not $domainTab.Contains($recentColumns)) { throw 'Could not locate recent DNS event columns.' }
+    $domainTab = $domainTab.Replace($recentColumns,
+        '                            <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" Width="175"/>' + [string][char]10 +
+        '                            <DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="150"/>' + [string][char]10 +
+        '                            <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="130"/>' + [string][char]10 +
+        '                            <DataGridTextColumn Header="Device MAC" Binding="{Binding DeviceMac}" Width="160"/>')
+}
 $xaml = $xaml.Substring(0, $domainStart) + $domainTab + $xaml.Substring($setupStart)
 
 # Insert a traffic history screen before Setup & limits.
