@@ -55,6 +55,25 @@ $insertMarker = '        private void RefreshDevices()'
 if (-not $main.Contains('private async void ConnectHuaweiRouterButton_Click')) {
     if (-not $main.Contains($insertMarker)) { throw 'Could not find RefreshDevices() insertion point.' }
     $methods = @'
+        private void CopyRouterDiagnosticsButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string details = "NetWatch 0.5.7 router sync diagnostics" + Environment.NewLine +
+                    "Router address: " + (RouterHostBox == null ? String.Empty : RouterHostBox.Text.Trim()) + Environment.NewLine +
+                    "Transport: " + (HuaweiUseHttpsCheckBox != null && HuaweiUseHttpsCheckBox.IsChecked == true ? "HTTPS" : "HTTP") + Environment.NewLine +
+                    "Result: " + (RouterStatusText == null ? "No status available." : RouterStatusText.Text);
+                System.Windows.Clipboard.SetText(details);
+                if (RouterCopyStatusText != null)
+                    RouterCopyStatusText.Text = "Diagnostics copied. Paste the text into your support message; it contains no password or session cookie.";
+            }
+            catch (Exception ex)
+            {
+                if (RouterCopyStatusText != null)
+                    RouterCopyStatusText.Text = "Could not copy diagnostics: " + ex.Message;
+            }
+        }
+
         private static string GetDefaultGatewayIPv4()
         {
             try
@@ -311,7 +330,7 @@ if (-not $xaml.Contains('<TabItem Header="Huawei Router">')) {
                             </StackPanel>
                             <StackPanel Margin="0,0,12,8">
                                 <TextBlock Text="Username" Foreground="#536174" Margin="0,0,0,4"/>
-                                <TextBox x:Name="RouterUsernameBox" Text="root" Width="130" Height="30" VerticalContentAlignment="Center" Padding="6,2"/>
+                                <TextBox x:Name="RouterUsernameBox" Text="telecomadmin" Width="130" Height="30" VerticalContentAlignment="Center" Padding="6,2"/>
                             </StackPanel>
                             <StackPanel Margin="0,0,12,8">
                                 <TextBlock Text="Router password" Foreground="#536174" Margin="0,0,0,4"/>
@@ -321,7 +340,11 @@ if (-not $xaml.Contains('<TabItem Header="Huawei Router">')) {
                             <Button x:Name="HuaweiConnectButton" Content="Connect &amp; sync" Click="ConnectHuaweiRouterButton_Click" Background="#2563EB" Foreground="White" Padding="14,7" Margin="0,0,8,8" VerticalAlignment="Bottom"/>
                             <Button x:Name="HuaweiRefreshButton" Content="Refresh router list" Click="HuaweiRefreshButton_Click" IsEnabled="False" Padding="12,7" Margin="0,0,0,8" VerticalAlignment="Bottom"/>
                         </WrapPanel>
-                        <TextBlock x:Name="RouterStatusText" Text="Not connected. The router list is read only until you connect." TextWrapping="Wrap" Foreground="#475569" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="RouterStatusText" Text="Not connected. The router list is read only until you connect." TextWrapping="Wrap" Foreground="#475569" Margin="0,0,0,6"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button x:Name="RouterCopyDiagnosticsButton" Content="Copy error details" Click="CopyRouterDiagnosticsButton_Click" Padding="10,5" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="RouterCopyStatusText" Text="" VerticalAlignment="Center" Foreground="#64748B" TextWrapping="Wrap"/>
+                        </StackPanel>
                         <Border Background="#FFF7ED" BorderBrush="#FDBA74" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
                             <TextBlock Text="Security: router credentials are kept in memory only and are not saved to disk or sent to NetWatch servers. Many HG8145V5 firmware versions use HTTP with Base64-obscured passwords, which is not encryption. Use this only on your trusted home LAN. HTTPS is used only when selected and the certificate validates normally; NetWatch does not bypass certificate checks." TextWrapping="Wrap" Foreground="#9A3412"/>
                         </Border>
@@ -343,18 +366,18 @@ if (-not $xaml.Contains('<TabItem Header="Huawei Router">')) {
     $xaml = $xaml.Replace('            <TabItem Header="Domains">', $tab + '            <TabItem Header="Domains">')
 }
 
-$xaml = $xaml.Replace('NetWatch v0.5.1 includes a local DNS forwarding listener', 'NetWatch v0.5.6 includes a local DNS forwarding listener and an optional read-only Huawei router connection')
-$xaml = $xaml.Replace('NetWatch v0.5.4 includes best-effort device-name lookup using DNS PTR records and Windows NetBIOS, plus a local DNS forwarding listener', 'NetWatch v0.5.6 includes read-only Huawei router device discovery plus best-effort DNS PTR and Windows NetBIOS name lookup')
-$xaml = $xaml.Replace('NetWatch v0.5.4 • DNS collection is opt-in', 'NetWatch v0.5.6 • router discovery is read-only; DNS collection is opt-in')
+$xaml = $xaml.Replace('NetWatch v0.5.1 includes a local DNS forwarding listener', 'NetWatch v0.5.7 includes a local DNS forwarding listener and an optional read-only Huawei router connection')
+$xaml = $xaml.Replace('NetWatch v0.5.4 includes best-effort device-name lookup using DNS PTR records and Windows NetBIOS, plus a local DNS forwarding listener', 'NetWatch v0.5.7 includes read-only Huawei router device discovery plus best-effort DNS PTR and Windows NetBIOS name lookup')
+$xaml = $xaml.Replace('NetWatch v0.5.4 • DNS collection is opt-in', 'NetWatch v0.5.7 • router discovery is read-only; DNS collection is opt-in')
 [IO.File]::WriteAllText($xamlPath, $xaml, (New-Object System.Text.UTF8Encoding($false)))
 
 $assemblyPath = Join-Path $source 'Properties\AssemblyInfo.cs'
 $assembly = [IO.File]::ReadAllText($assemblyPath)
-$assembly = $assembly.Replace('0.5.2.0', '0.5.6.0')
+$assembly = $assembly.Replace('0.5.2.0', '0.5.7.0')
 [IO.File]::WriteAllText($assemblyPath, $assembly, (New-Object System.Text.UTF8Encoding($false)))
 
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.6.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.6.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.7.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.7.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
 Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'installer\NetWatch.iss') -Destination (Join-Path $env:SOURCE_DIR 'installer\NetWatch.iss') -Force
 
-Write-Host 'Applied NetWatch v0.5.6 read-only Huawei router integration and network discovery cleanup.'
+Write-Host 'Applied NetWatch v0.5.7 read-only Huawei router integration and network discovery cleanup.'
