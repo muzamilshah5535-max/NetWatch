@@ -393,6 +393,8 @@ namespace NetWatch
                     MacAddress = mac,
                     Host = host,
                     Port = SafeValue(args[3]),
+                    Status = NormalizeDeviceStatus(args[5]),
+                    ConnectionDuration = SafeValue(args[7]),
                     DeviceType = SafeValue(args[11])
                 };
                 devices[device.IpAddress] = device;
@@ -425,6 +427,16 @@ namespace NetWatch
             if (!MacPattern.IsMatch(mac) || mac == "ff:ff:ff:ff:ff:ff" || mac == "00:00:00:00:00:00")
                 return null;
             return mac;
+        }
+
+        internal static string NormalizeDeviceStatus(string value)
+        {
+            string status = (value ?? String.Empty).Trim();
+            if (String.Equals(status, "online", StringComparison.OrdinalIgnoreCase))
+                return "Online";
+            if (String.Equals(status, "offline", StringComparison.OrdinalIgnoreCase))
+                return "Offline";
+            return "Not reported";
         }
 
         private static string NormalizeHost(string value)
@@ -477,6 +489,8 @@ namespace NetWatch
         public string MacAddress { get; set; }
         public string Host { get; set; }
         public string Port { get; set; }
+        public string Status { get; set; }
+        public string ConnectionDuration { get; set; }
         public string DeviceType { get; set; }
     }
     /// <summary>
