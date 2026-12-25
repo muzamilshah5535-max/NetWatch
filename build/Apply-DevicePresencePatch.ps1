@@ -100,11 +100,11 @@ if (-not $xaml.Contains('Header="Last seen"')) {
 
 $assemblyPath = Join-Path $source 'Properties\AssemblyInfo.cs'
 $assembly = [IO.File]::ReadAllText($assemblyPath)
-$assembly = $assembly.Replace('0.5.12.0', '0.5.14.0')
+$assembly = $assembly.Replace('0.5.15.0', '0.5.15.0')
 [IO.File]::WriteAllText($assemblyPath, $assembly, (New-Object System.Text.UTF8Encoding($false)))
 
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.14.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
-Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.14.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.15.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
+Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.15.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
 Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'installer\NetWatch.iss') -Destination (Join-Path $env:SOURCE_DIR 'installer\NetWatch.iss') -Force
 
-Write-Host 'Applied NetWatch v0.5.14 router-reported status in the Huawei Router table.'
+Write-Host 'Applied NetWatch v0.5.15 router-reported status in the Huawei Router table.'
