@@ -348,6 +348,11 @@ $xaml = $xaml.Replace('NetWatch v0.5.4 includes best-effort device-name lookup u
 $xaml = $xaml.Replace('NetWatch v0.5.4 • DNS collection is opt-in', 'NetWatch v0.5.5 • router discovery is read-only; DNS collection is opt-in')
 [IO.File]::WriteAllText($xamlPath, $xaml, (New-Object System.Text.UTF8Encoding($false)))
 
+$assemblyPath = Join-Path $source 'Properties\AssemblyInfo.cs'
+$assembly = [IO.File]::ReadAllText($assemblyPath)
+$assembly = $assembly.Replace('0.5.2.0', '0.5.5.0')
+[IO.File]::WriteAllText($assemblyPath, $assembly, (New-Object System.Text.UTF8Encoding($false)))
+
 Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\README-v0.5.5.md') -Destination (Join-Path $env:SOURCE_DIR 'README.md') -Force
 Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build\RELEASE-NOTES-v0.5.5.md') -Destination (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') -Force
 Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'installer\NetWatch.iss') -Destination (Join-Path $env:SOURCE_DIR 'installer\NetWatch.iss') -Force
