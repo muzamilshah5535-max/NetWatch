@@ -23,14 +23,35 @@ namespace NetWatch.Tests
         {
             string tokenPage = "<script>function GetRandCnt() { return '0123456789abcdef0123456789abcdef'; }</script>";
             Check(HuaweiRouterClient.ParseLoginToken(tokenPage) == "0123456789abcdef0123456789abcdef",
-                "extracts the Huawei login token");
+                "extracts the legacy Huawei login token");
             Check(HuaweiRouterClient.ParseLoginToken("<html>different firmware</html>") == null,
-                "rejects a missing login token");
-            Check(HuaweiRouterClient.ParseSessionId("sid=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef; Path=/") ==
-                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "rejects a missing legacy login token");
+
+            Check(HuaweiRouterClient.ParseRandCountToken("\uFEFF0123456789abcdef0123456789abcdef\r\n") ==
+                "0123456789abcdef0123456789abcdef",
+                "extracts the newer GetRandCount.asp token response");
+            Check(HuaweiRouterClient.ParseRandCountToken("\"0123456789abcdef\"") == "0123456789abcdef",
+                "accepts a quoted GetRandCount token");
+            Check(HuaweiRouterClient.ParseRandCountToken("<html>forbidden</html>") == null,
+                "rejects HTML in place of a GetRandCount token");
+
+            string sid = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            Check(HuaweiRouterClient.ParseSessionId("sid=" + sid + "; Path=/") == sid,
                 "extracts the router session id");
             Check(HuaweiRouterClient.ParseSessionId("Path=/; other=value") == null,
                 "rejects a missing session id");
+
+            IList<string> cookies = new[] { "Cookie=sid=" + sid + ":Language:english:id=1; Path=/; HttpOnly" };
+            Check(HuaweiRouterClient.ParseSessionCookie(cookies) == "Cookie=sid=" + sid + ":Language:english:id=1",
+                "preserves the Huawei session cookie rather than rebuilding it");
+
+            IList<string> cookieCandidates = HuaweiRouterClient.BuildSessionCookieCandidates(
+                "Cookie=sid=" + sid + ":Language:english:id=1", sid);
+            Check(cookieCandidates.Count == 4 &&
+                cookieCandidates[0] == "Cookie=sid=" + sid + ":Language:english:id=1" &&
+                cookieCandidates[1] == "Cookie=sid=" + sid + ":Login:id=1" &&
+                cookieCandidates.Any(x => x == "sid=" + sid),
+                "provides known Huawei session-cookie variants as fallback");
 
             string page = "<script>" +
                 "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.2\",\"192.168.100.22\",\"AA:BB:CC:DD:EE:02\",\"LAN1\",\"4\",\"1\",\"1\",\"0\",\"\",\"DESKTOP-OFFICE\",\"0\",\"Computer\");" +
