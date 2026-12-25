@@ -183,11 +183,11 @@ namespace NetWatch.Tests
                 "provides known Huawei session-cookie variants as fallback");
 
             string page = "<script>" +
-                "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.2\",\"192.168.100.22\",\"AA:BB:CC:DD:EE:02\",\"LAN1\",\"4\",\"Online\",\"1\",\"0 hour 31 minute\",\"\",\"DESKTOP-OFFICE\",\"1\",\"Computer\");" +
-                "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.3\",\"192.168.100.23\",\"aa:bb:cc:dd:ee:03\",\"SSID1\",\"4\",\"Offline\",\"1\",\"\",\"\",\"PHONE\\x2cLIVINGROOM\",\"0\",\"Mobile\");" +
-                "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.4\",\"192.168.100.24\",\"--\",\"SSID1\",\"4\",\"Online\",\"1\",\"\",\"\",\"NO-MAC\",\"0\",\"Mobile\");" +
-                "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.5\",\"255.255.255.255\",\"aa:bb:cc:dd:ee:05\",\"LAN1\",\"4\",\"Online\",\"1\",\"\",\"\",\"BROADCAST\",\"0\",\"Computer\");" +
-                "new USERDeviceNew(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.6\",\"192.168.100.25\",\"aa:bb:cc:dd:ee:06\",\"SSID5\",\"4\",\"Offline\",\"1\",\"\",\"\",\"--\",\"0\",\"Mobile\",\"\",\"PHONE-KITCHEN\",\"\",\"\");" +
+                "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.2\",\"192.168.100.22\",\"AA:BB:CC:DD:EE:02\",\"LAN1\",\"IPv4\",\"Desktop\",\"Online\",\"ETH\",\"0:31\",\"DESKTOP-OFFICE\",\"1\",\"1\",\"Computer\",\"\",\"0\",\"3600\",\"128000\",\"512000\");" +
+                "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.3\",\"192.168.100.23\",\"aa:bb:cc:dd:ee:03\",\"SSID1\",\"IPv4\",\"Mobile\",\"Offline\",\"WIFI\",\"\",\"PHONE\\x2cLIVINGROOM\",\"1\",\"1\",\"Mobile\",\"\",\"0\",\"0\",\"0\",\"0\");" +
+                "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.4\",\"192.168.100.24\",\"--\",\"SSID1\",\"IPv4\",\"Mobile\",\"Online\",\"WIFI\",\"\",\"NO-MAC\",\"1\",\"1\",\"Mobile\",\"\",\"0\",\"0\",\"0\",\"0\");" +
+                "new USERDevice(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.5\",\"255.255.255.255\",\"aa:bb:cc:dd:ee:05\",\"LAN1\",\"IPv4\",\"Desktop\",\"Online\",\"ETH\",\"\",\"BROADCAST\",\"1\",\"1\",\"Computer\",\"\",\"0\",\"0\",\"0\",\"0\");" +
+                "new USERDeviceNew(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.6\",\"192.168.100.25\",\"aa:bb:cc:dd:ee:06\",\"SSID5\",\"IPv4\",\"Mobile\",\"Offline\",\"WIFI\",\"\",\"--\",\"1\",\"1\",\"Mobile\",\"PHONE-KITCHEN\",\"0\",\"0\",\"aa:bb:cc:dd:ee:26\");" +
                 "</script>";
             IList<HuaweiRouterDevice> devices = HuaweiRouterClient.ParseDevices(page);
             Check(devices.Count == 3, "filters invalid MAC and limited-broadcast rows while accepting USERDeviceNew");
@@ -199,12 +199,24 @@ namespace NetWatch.Tests
             Check(devices.Any(d => d.IpAddress == "192.168.100.25" && d.Host == "PHONE-KITCHEN"),
                 "uses the Huawei user alias when the reported hostname is blank");
             Check(devices.Any(d => d.IpAddress == "192.168.100.22" &&
-                d.Status == "Online" && d.ConnectionDuration == "0 hour 31 minute"),
-                "reads online status and connection duration from the router response");
-            Check(devices.Any(d => d.IpAddress == "192.168.100.23" && d.Status == "Offline"),
-                "reads offline status from the router response");
+                d.Status == "Online" && d.DevType == "Desktop" && d.PortType == "ETH" &&
+                d.ConnectionDuration == "0:31" && d.DeviceType == "Computer"),
+                "maps DevType, DevStatus, PortType, Time and DeviceType using Huawei's positional schema");
+            Check(devices.Any(d => d.IpAddress == "192.168.100.23" &&
+                d.Status == "Offline" && d.PortType == "WIFI"),
+                "reads offline status from argument 6 and Wi-Fi link type from argument 7");
+            Check(devices.Any(d => d.IpAddress == "192.168.100.22" &&
+                d.TrafficSendRateBytesPerSecond == 128000 &&
+                d.TrafficReceiveRateBytesPerSecond == 512000),
+                "reads optional per-device traffic rates from USERDevice argument 16 and 17");
+            Check(devices.Any(d => d.IpAddress == "192.168.100.25" &&
+                d.MacAddress == "aa:bb:cc:dd:ee:26"),
+                "uses USERDeviceNew RealMacAddr when the primary MAC is missing");
             Check(HuaweiRouterClient.NormalizeDeviceStatus("unexpected") == "Not reported",
                 "does not guess when the router returns an unknown device status");
+            Check(HuaweiRouterClient.NormalizeDeviceStatus("ACTIVE") == "Online" &&
+                HuaweiRouterClient.NormalizeDeviceStatus("inactive") == "Offline",
+                "recognizes active/inactive variants used by Huawei firmware");
             Check(HuaweiRouterClient.ParseDevices("<html>no device list</html>").Count == 0,
                 "handles empty response content");
 
