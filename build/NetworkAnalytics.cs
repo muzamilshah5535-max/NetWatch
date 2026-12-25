@@ -128,8 +128,8 @@ namespace NetWatch
 
             var samples = devices
                 .Where(d => d != null &&
-                    (d.TrafficReceiveRateBytesPerSecond.HasValue ||
-                     d.TrafficSendRateBytesPerSecond.HasValue))
+                    d.TrafficReceiveRateBytesPerSecond.HasValue &&
+                    d.TrafficSendRateBytesPerSecond.HasValue)
                 .Select(d => new DeviceTrafficSample
                 {
                     Timestamp = timestamp,

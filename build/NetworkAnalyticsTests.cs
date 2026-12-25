@@ -85,6 +85,18 @@ namespace NetWatch.Tests
                 Check("traffic display formats byte rates", loaded.Count == 1 &&
                     loaded[0].DownloadRateText.Contains("MB/s") &&
                     loaded[0].UploadRateText.Contains("KB/s"));
+                Check("partial rate counters do not create an invented zero direction",
+                    store.AppendSnapshot(new[]
+                    {
+                        new HuaweiRouterDevice
+                        {
+                            Host = "PARTIAL",
+                            IpAddress = "192.168.100.14",
+                            MacAddress = "aa:bb:cc:dd:ee:14",
+                            TrafficReceiveRateBytesPerSecond = 1024
+                        }
+                    }, now.AddSeconds(20)) == 0);
+
                 Check("missing rate counters do not create fake zero samples",
                     store.AppendSnapshot(new[]
                     {
