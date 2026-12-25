@@ -9,9 +9,9 @@ using System.Text.RegularExpressions;
 namespace NetWatch
 {
     /// <summary>
-    /// Read-only client for the Huawei HG8145V5 / GI2907V5 web panel.
-    /// Credentials are held only in memory for the lifetime of this client.
-    /// No router configuration or filtering endpoints are implemented.
+    /// Read-only Huawei HG8145V5 / GI2907V5 client.
+    /// Supports both the /asp/GetRandCount.asp and legacy /login.asp login flows.
+    /// Credentials and session cookies stay in memory; no router write endpoints exist.
     /// </summary>
     public sealed class HuaweiRouterClient : IDisposable
     {
@@ -22,7 +22,10 @@ namespace NetWatch
             @"sid=([0-9a-f]{64})",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex DevicePattern = new Regex(
-            @"new\s+USERDevice\s*\(([^)]*)\)",
+            @"new\s+USERDevice(?:New)?\s*\(([^)]*)\)",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RandCountTokenPattern = new Regex(
+            @"^[0-9a-f]{16,128}$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex HexEscapePattern = new Regex(
             @"\\x([0-9a-f]{2})", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -36,6 +39,7 @@ namespace NetWatch
         private readonly Uri _baseUri;
         private readonly HttpClient _http;
         private string _sid;
+        private string _sessionCookie;
         private bool _disposed;
         private readonly object _sync = new object();
 
@@ -74,20 +78,20 @@ namespace NetWatch
                 if (String.IsNullOrEmpty(_sid))
                     LoginCore();
 
-                string body = SendWithSession(HttpMethod.Post,
-                    "/html/bbsp/common/GetLanUserDevInfo.asp");
-                if (LoginTokenPattern.IsMatch(body))
+                string body = SendWithSession(HttpMethod.Post, "/html/bbsp/common/GetLanUserDevInfo.asp");
+                if (LooksLikeLoginPage(body))
                 {
                     _sid = null;
+                    _sessionCookie = null;
                     LoginCore();
-                    body = SendWithSession(HttpMethod.Post,
-                        "/html/bbsp/common/GetLanUserDevInfo.asp");
+                    body = SendWithSession(HttpMethod.Post, "/html/bbsp/common/GetLanUserDevInfo.asp");
                 }
-                if (LoginTokenPattern.IsMatch(body))
-                    throw new InvalidOperationException("The router returned its login page instead of the device list. Check the account and firmware access permissions.");
+
+                if (LooksLikeLoginPage(body))
+                    throw new InvalidOperationException("The router returned its login page instead of the device list. The login session was not accepted by this firmware.");
 
                 if (body.IndexOf("USERDevice", StringComparison.OrdinalIgnoreCase) < 0)
-                    throw new InvalidOperationException("The router responded, but its device-list page did not contain the expected USERDevice data. This firmware may use a different page format.");
+                    throw new InvalidOperationException("The router login succeeded, but its device-list response did not contain USERDevice rows. This firmware may use a different device-list format.");
 
                 return ParseDevices(body);
             }
@@ -95,11 +99,73 @@ namespace NetWatch
 
         private void LoginCore()
         {
-            string loginPage = SendRaw(HttpMethod.Get, "/login.asp", null, null);
+            string randCountError = null;
+            try
+            {
+                LoginWithRandCountEndpoint();
+                return;
+            }
+            catch (Exception ex)
+            {
+                randCountError = ex.Message;
+            }
+
+            string legacyError;
+            try
+            {
+                LoginWithLegacyLoginPage();
+                return;
+            }
+            catch (Exception ex)
+            {
+                legacyError = ex.Message;
+            }
+
+            throw new InvalidOperationException(
+                "Huawei login failed using both supported login flows. " +
+                "GetRandCount flow: " + randCountError + " " +
+                "Legacy /login.asp flow: " + legacyError +
+                " Check that the router address and web-panel account are correct, and that this protocol (HTTP/HTTPS) is enabled on the router.");
+        }
+
+        private void LoginWithRandCountEndpoint()
+        {
+            const string preLoginCookie = "Cookie=body:english:id=-1";
+            string token;
+            using (var emptyForm = new FormUrlEncodedContent(new Dictionary<string, string>()))
+            using (var response = Send(HttpMethod.Post, "/asp/GetRandCount.asp", emptyForm, preLoginCookie))
+            {
+                string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                if (!response.IsSuccessStatusCode)
+                    throw new InvalidOperationException("/asp/GetRandCount.asp returned HTTP " +
+                        (int)response.StatusCode + " (" + response.ReasonPhrase + ").");
+                token = ParseRandCountToken(body);
+            }
+
+            if (String.IsNullOrEmpty(token))
+                throw new InvalidOperationException("/asp/GetRandCount.asp did not return a valid login token.");
+            SubmitLogin(token, preLoginCookie, true);
+        }
+
+        private void LoginWithLegacyLoginPage()
+        {
+            string loginPage;
+            using (var response = Send(HttpMethod.Get, "/login.asp", null, null))
+            {
+                loginPage = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                if (!response.IsSuccessStatusCode)
+                    throw new InvalidOperationException("/login.asp returned HTTP " +
+                        (int)response.StatusCode + " (" + response.ReasonPhrase + ").");
+            }
+
             string token = ParseLoginToken(loginPage);
             if (String.IsNullOrEmpty(token))
-                throw new InvalidOperationException("Could not find the Huawei login token on /login.asp. The router firmware may use a different login page.");
+                throw new InvalidOperationException("/login.asp did not contain the expected GetRandCnt() token.");
+            SubmitLogin(token, null, false);
+        }
 
+        private void SubmitLogin(string token, string preLoginCookie, bool includeLanguage)
+        {
             string encodedPassword = Convert.ToBase64String(Encoding.UTF8.GetBytes(_password));
             var fields = new Dictionary<string, string>
             {
@@ -107,10 +173,13 @@ namespace NetWatch
                 { "PassWord", encodedPassword },
                 { "x.X_HW_Token", token }
             };
+            if (includeLanguage)
+                fields.Add("Language", "english");
+
             IEnumerable<string> setCookies;
             int loginStatus;
             using (var content = new FormUrlEncodedContent(fields))
-            using (var response = Send(HttpMethod.Post, "/login.cgi", content, null))
+            using (var response = Send(HttpMethod.Post, "/login.cgi", content, preLoginCookie))
             {
                 response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 setCookies = response.Headers.Contains("Set-Cookie")
@@ -119,32 +188,44 @@ namespace NetWatch
                 loginStatus = (int)response.StatusCode;
             }
 
-            string sid = ParseSessionId(String.Join(";", setCookies));
+            string allCookies = String.Join(";", setCookies);
+            string sid = ParseSessionId(allCookies);
+            string cookie = ParseSessionCookie(setCookies);
             if (String.IsNullOrEmpty(sid))
-                throw new InvalidOperationException("Huawei did not return a session cookie (HTTP " + loginStatus + "). The username/password may be incorrect, or this firmware may require a different login method.");
+                throw new InvalidOperationException("/login.cgi did not return a session cookie (HTTP " +
+                    loginStatus + "). The router may have rejected the account, login challenge, or firmware-specific form fields.");
+
             _sid = sid;
+            _sessionCookie = cookie;
         }
 
         private string SendWithSession(HttpMethod method, string path)
         {
-            string cookie = "Cookie=sid=" + _sid + ":Login:id=1";
-            using (var response = Send(method, path, null, cookie))
-            {
-                string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-                if ((int)response.StatusCode >= 300 && (int)response.StatusCode < 400)
-                    return SendRaw(HttpMethod.Get, "/login.asp", null, null);
-                EnsureSuccess(response, "Router device-list request");
-                return body;
-            }
-        }
+            var cookies = BuildSessionCookieCandidates(_sessionCookie, _sid);
+            string lastFailure = "no session cookie was available";
 
-        private string SendRaw(HttpMethod method, string path, HttpContent content, string cookie)
-        {
-            using (var response = Send(method, path, content, cookie))
+            foreach (string cookie in cookies)
             {
-                EnsureSuccess(response, "Router login-page request");
-                return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                using (var response = Send(method, path, null, cookie))
+                {
+                    string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                    if (response.IsSuccessStatusCode && !LooksLikeLoginPage(body) &&
+                        body.IndexOf("USERDevice", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        _sessionCookie = cookie;
+                        return body;
+                    }
+
+                    lastFailure = "device-list request returned HTTP " + (int)response.StatusCode +
+                        " (" + response.ReasonPhrase + ")" +
+                        (LooksLikeLoginPage(body) ? " and the router returned its login page" : ".");
+                    if ((int)response.StatusCode >= 500)
+                        break;
+                }
             }
+
+            throw new InvalidOperationException("Huawei authenticated device-list request failed: " + lastFailure +
+                " The router may require a different session-cookie format or device-list endpoint.");
         }
 
         private HttpResponseMessage Send(HttpMethod method, string path, HttpContent content, string cookie)
@@ -154,16 +235,16 @@ namespace NetWatch
                 if (content != null) request.Content = content;
                 if (!String.IsNullOrEmpty(cookie))
                     request.Headers.TryAddWithoutValidation("Cookie", cookie);
-                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.5");
+                request.Headers.TryAddWithoutValidation("User-Agent", "NetWatch/0.5.6");
                 return _http.SendAsync(request).GetAwaiter().GetResult();
             }
         }
 
-        private static void EnsureSuccess(HttpResponseMessage response, string operation)
+        private static bool LooksLikeLoginPage(string body)
         {
-            if (response == null) throw new InvalidOperationException(operation + " failed: no HTTP response.");
-            if (!response.IsSuccessStatusCode)
-                throw new InvalidOperationException(operation + " failed with HTTP " + (int)response.StatusCode + " (" + response.ReasonPhrase + ").");
+            return !String.IsNullOrEmpty(body) &&
+                (LoginTokenPattern.IsMatch(body) ||
+                 body.IndexOf("login.cgi", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
         internal static string ParseLoginToken(string body)
@@ -173,11 +254,51 @@ namespace NetWatch
             return match.Success ? match.Groups[1].Value : null;
         }
 
+        internal static string ParseRandCountToken(string body)
+        {
+            if (String.IsNullOrWhiteSpace(body)) return null;
+            string token = body.Trim().Trim('\uFEFF', '"', '\'');
+            return RandCountTokenPattern.IsMatch(token) ? token : null;
+        }
+
         internal static string ParseSessionId(string setCookieHeader)
         {
             if (String.IsNullOrEmpty(setCookieHeader)) return null;
             Match match = SessionIdPattern.Match(setCookieHeader);
             return match.Success ? match.Groups[1].Value : null;
+        }
+
+        internal static string ParseSessionCookie(IEnumerable<string> setCookieHeaders)
+        {
+            if (setCookieHeaders == null) return null;
+            foreach (string header in setCookieHeaders)
+            {
+                if (String.IsNullOrWhiteSpace(header) || !SessionIdPattern.IsMatch(header))
+                    continue;
+                int semicolon = header.IndexOf(';');
+                return (semicolon >= 0 ? header.Substring(0, semicolon) : header).Trim();
+            }
+            return null;
+        }
+
+        internal static IList<string> BuildSessionCookieCandidates(string setCookie, string sid)
+        {
+            var result = new List<string>();
+            Action<string> add = value =>
+            {
+                if (!String.IsNullOrWhiteSpace(value) &&
+                    !result.Contains(value, StringComparer.Ordinal))
+                    result.Add(value);
+            };
+
+            add(setCookie);
+            if (!String.IsNullOrWhiteSpace(sid))
+            {
+                add("Cookie=sid=" + sid + ":Language:english:id=1");
+                add("Cookie=sid=" + sid + ":Login:id=1");
+                add("sid=" + sid);
+            }
+            return result;
         }
 
         internal static IList<HuaweiRouterDevice> ParseDevices(string body)
@@ -279,6 +400,7 @@ namespace NetWatch
                 if (_disposed) return;
                 _disposed = true;
                 _sid = null;
+                _sessionCookie = null;
                 _http.Dispose();
             }
         }
