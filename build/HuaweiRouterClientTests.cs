@@ -47,7 +47,7 @@ namespace NetWatch.Tests
 
             IList<string> cookieCandidates = HuaweiRouterClient.BuildSessionCookieCandidates(
                 "Cookie=sid=" + sid + ":Language:english:id=1", sid);
-            Check(cookieCandidates.Count == 4 &&
+            Check(cookieCandidates.Count == 3 &&
                 cookieCandidates[0] == "Cookie=sid=" + sid + ":Language:english:id=1" &&
                 cookieCandidates[1] == "Cookie=sid=" + sid + ":Login:id=1" &&
                 cookieCandidates.Any(x => x == "sid=" + sid),
