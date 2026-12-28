@@ -1,4 +1,4 @@
-# NetWatch 0.6.3 • Windows preview
+# NetWatch 0.6.4 • Windows preview
 
 Install with NetWatch-Setup.exe or extract the portable ZIP and run NetWatch.exe on Windows with .NET Framework 4.8. Back up %LOCALAPPDATA%\NetWatch before testing. Both packages share that folder.
 
@@ -17,3 +17,5 @@ Version 0.6.2 adds a language menu, right-to-left navigation, light and dark app
 Version 0.6.2 introduces a scrollable navigation rail, local inventory summary, improved grid contrast and device search feedback.
 
 Version 0.6.3 adds the new shield icon, dashboard shortcuts and Ctrl+F for device search.
+
+Apps on this PC shows established non-loopback TCP connections per local process. Optional refresh stops when leaving. Only manual CSV export saves these observations.
