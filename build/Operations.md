@@ -1,8 +1,8 @@
-# NetWatch 0.6.0 • Windows preview
+# NetWatch 0.6.1 • Windows preview
 
 Install with NetWatch-Setup.exe or extract the portable ZIP and run NetWatch.exe on Windows with .NET Framework 4.8. Back up %LOCALAPPDATA%\NetWatch before testing. Both packages share that folder.
 
-1. Connect under Huawei Router using your own router credentials. Router access is read-only. Double-click a row to check LAN response, edit local labels and see recent observations. Use the router's own admin page for access rules. ICMP silence is inconclusive. Device internet status remains unknown.
+1. Connect under Routers using your own router credentials. Router access is read-only. Double-click a row to check LAN response, edit local labels and see recent observations. Use the router's own admin page for access rules. ICMP silence is inconclusive. Device internet status remains unknown.
 2. Enable automatic refresh. Usage begins after consecutive rate samples for an online device with a valid MAC. Each interval uses the mean of the two endpoint rates. Long gaps are skipped. Estimates can include local traffic and miss bursts. Missing samples cannot establish zero usage.
 3. The dashboard shows last sync time, summed reported rates, recent changes and saved inventory. Data usage shows local calendar periods. Connection history and annotations use MAC identity and can split when a MAC rotates.
 4. Network health runs only on request from this computer. It contacts the gateway, example.com and 1.1.1.1. Topology groups router-reported links.
@@ -12,3 +12,5 @@ Install with NetWatch-Setup.exe or extract the portable ZIP and run NetWatch.exe
 This is a preview. The Huawei login and device parser are retained from the earlier release. Verify with your router before relying on the measurements.
 
 Use DNS history for a custom local date range or to clear old requests after stopping collection. Standard filters use the latest 5,000 records. The dashboard flags duplicate active IP addresses from router snapshots. Vendor is a manual label.
+
+Version 0.6.1 adds a language menu, right-to-left navigation, light and dark appearance and a circular help button for the active section. Local network mode works without router credentials. It combines LAN observations with saved router records and cannot validate device status or traffic. Huawei is the only live router integration. Technical messages and some controls remain in English.
