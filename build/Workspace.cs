@@ -119,7 +119,11 @@ Setup & limits|Review monitoring requirements before changing client DNS.|ڈی �
         {
             if(node is Border) {
                 var border=(Border)node;
+                if((border.Tag as string)=="metric-icon")return;
                 if(border.Background!=null)border.Background=night?new SolidColorBrush(Color.FromRgb(35,55,78)):Brushes.White;
+            }
+            if(node is Button && ((Button)node).Background==Blue){
+                ((Button)node).Background=Paint(35,76,124);
             }
             if(node is CheckBox)((CheckBox)node).Foreground=night?Brushes.WhiteSmoke:Ink;
             if(node is DataGrid){
@@ -132,6 +136,7 @@ Setup & limits|Review monitoring requirements before changing client DNS.|ڈی �
                 if(t==resultsLabel || t==emptyInventory){t.Foreground=night?Brushes.WhiteSmoke:Ink;return;}
                 if(t.Foreground!=Teal && t.Foreground!=Blue)t.Foreground=night?Brushes.WhiteSmoke:Ink;
                 else if(night)t.Foreground=Brushes.Gold;
+                if((t.Tag as string)=="caption")t.Foreground=night?Paint(189,206,230):Paint(75,95,121);
                 if((String.IsNullOrEmpty(t.Name) && t.Inlines.Count<=1 && words.ContainsKey(t.Text)) || originals.TryGetValue(t,out var ignored))
                     t.Text=Translate(t,t.Text);
                 return;
