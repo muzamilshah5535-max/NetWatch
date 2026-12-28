@@ -2,7 +2,7 @@ name: NetWatch Windows installer
 
 on:
   push:
-    branches: [main, feature/huawei-router-integration, fix/router-tab-device-status, fix/huawei-userdevice-field-order, feature/device-domain-analytics, feature/operations-dashboard]
+    branches: [main, feature/huawei-router-integration, fix/router-tab-device-status, fix/huawei-userdevice-field-order, feature/device-domain-analytics, feature/operations-dashboard, feature/multilingual-ui]
   workflow_dispatch:
 
 permissions:
@@ -170,6 +170,13 @@ jobs:
           Stop-Process -Id $process.Id -Force
           Write-Host 'Application startup smoke test passed.'
 
+      - name: Check workspace and simulated local inventory
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:SOURCE_DIR 'src\NetWatch\bin\Release\NetWatch.exe'
+          & powershell.exe -NoProfile -STA -File build\CheckWorkspace.ps1 -Exe $exe
+          if ($LASTEXITCODE -ne 0) { throw 'Workspace tests failed.' }
+
       - name: Prepare installer payload
         shell: pwsh
         run: |
@@ -201,7 +208,7 @@ jobs:
           $dist = Join-Path $env:SOURCE_DIR 'installer\dist'
           $setup = Join-Path $dist 'NetWatch-Setup.exe'
           if (-not (Test-Path $setup)) { throw 'NetWatch-Setup.exe was not generated.' }
-          $portable = Join-Path $dist 'NetWatch-Portable-v0.6.0.zip'
+          $portable = Join-Path $dist 'NetWatch-Portable-v0.6.1.zip'
           Compress-Archive -Path (Join-Path $env:SOURCE_DIR 'installer\payload\*') -DestinationPath $portable -Force
           Write-Host "Installer: $setup"
           Write-Host "Portable package: $portable"
@@ -224,10 +231,10 @@ jobs:
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: NetWatch-Windows-0.6.0
+          name: NetWatch-Windows-0.6.1
           path: |
             ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Setup.exe
-            ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Portable-v0.6.0.zip
+            ${{ runner.temp }}\netwatch-source\NetWatch_Windows10_v0.5.2_Source\installer\dist\NetWatch-Portable-v0.6.1.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -238,11 +245,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $dist = Join-Path $env:SOURCE_DIR 'installer\dist'
-          $tag = "v0.6.0-build.$env:GITHUB_RUN_NUMBER"
+          $tag = "v0.6.1-build.$env:GITHUB_RUN_NUMBER"
           gh release create $tag `
             (Join-Path $dist 'NetWatch-Setup.exe') `
-            (Join-Path $dist 'NetWatch-Portable-v0.6.0.zip') `
-            --title "NetWatch 0.6.0 build $env:GITHUB_RUN_NUMBER" `
+            (Join-Path $dist 'NetWatch-Portable-v0.6.1.zip') `
+            --title "NetWatch 0.6.1 build $env:GITHUB_RUN_NUMBER" `
             --notes-file (Join-Path $env:SOURCE_DIR 'RELEASE-NOTES.md') `
             --latest
           if ($LASTEXITCODE -ne 0) { throw 'GitHub Release publishing failed.' }
