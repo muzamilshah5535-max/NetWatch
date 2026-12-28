@@ -128,7 +128,11 @@ namespace NetWatch
             inventory.AutoGeneratingColumn+=(s,e)=>{
                 if(e.PropertyName=="Record"){e.Cancel=true;return;}
                 if(lastSync==default(DateTime) && (e.PropertyName=="Router" || e.PropertyName=="LAN" || e.PropertyName=="Link")){e.Cancel=true;return;}
-                e.Column.Header=T(e.PropertyName);
+                e.Column.Header=T(e.PropertyName=="LastSeen"?"Last seen":e.PropertyName);
+                if(e.PropertyName=="IP")e.Column.MinWidth=136;
+                if(e.PropertyName=="MAC")e.Column.MinWidth=168;
+                if(e.PropertyName=="Group")e.Column.MinWidth=85;
+                if(e.PropertyName=="LastSeen")e.Column.MinWidth=140;
                 if(e.PropertyName=="Device"){
                     e.Column.MinWidth=140;
                     e.Column.Width=new DataGridLength(1,DataGridLengthUnitType.Star);
@@ -148,13 +152,15 @@ namespace NetWatch
             opsNotice.Margin=new Thickness(4,0,4,0);
             dashboard.Children.Add(opsNotice);
             dashboard.Children.Add(chartPanel);
+            searchDevices.VerticalContentAlignment=VerticalAlignment.Center;
             var open=ActionButton("Open profile",()=>{
                 var row=inventory.SelectedItem as InventoryRow;
                 if(row!=null)OpenProfile(row.Record);else inventory.Focus();
             });
-            open.IsEnabled=false;
-            inventory.SelectionChanged+=(sender,args)=>open.IsEnabled=inventory.SelectedItem!=null;
-            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,open,ActionButton("Refresh devices",RefreshDevices),ActionButton("Routers",()=>Navigate("Routers"))));
+            open.Visibility=Visibility.Collapsed;
+            open.ToolTip="Double-click a device or select a row to inspect it.";
+            inventory.SelectionChanged+=(sender,args)=>open.Visibility=inventory.SelectedItem!=null?Visibility.Visible:Visibility.Collapsed;
+            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,ActionButton("Refresh devices",RefreshDevices),ActionButton("Routers",()=>Navigate("Routers")),open));
             dashboard.Children.Add(resultsLabel);
             dashboard.Children.Add(emptyInventory);
             dashboard.Children.Add(inventory);
@@ -293,7 +299,7 @@ namespace NetWatch
             inventory.Visibility=visible.Count==0?Visibility.Collapsed:Visibility.Visible;
             emptyInventory.Visibility=visible.Count==0?Visibility.Visible:Visibility.Collapsed;
             emptyInventory.Text=T(all.Count==0?"No devices yet. Refresh the local inventory or connect a router.":"No matches. Try another name, IP or MAC.");
-            resultsLabel.Text=T("Devices")+"     "+visible.Count+" / "+all.Count;
+            resultsLabel.Text=T("Devices")+"     "+visible.Count+" / "+all.Count+(visible.Count>0?"      ·      "+T("Double-click a row for details"):"");
             inventory.Height=Math.Max(110,Math.Min(ActualHeight-370,38+36*visible.Count+18));
             if(Double.IsNaN(inventory.Height))inventory.Height=300;
         }
