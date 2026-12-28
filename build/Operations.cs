@@ -593,7 +593,7 @@ namespace NetWatch
                 summary.Text=stamp+"    •    "+visible.Count+" processes    /    "+visible.Sum(r=>r.Connections)+" established TCP connections";
             };
             Func<Task> refresh=async()=>{
-                if(busy || !page.IsSelected)return;
+                if(busy || !page.IsSelected || !IsLoaded)return;
                 busy=true;
                 try{
                     var snapshot=await Task.Run(()=>AppSnapshot());
