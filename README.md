@@ -1,39 +1,48 @@
+<img src="docs/netwatch.svg" width="80" alt="NetWatch shield">
+
 # NetWatch
 
-NetWatch is a Windows desktop network visibility utility being developed toward an all-in-one IT and network operations workspace.
+NetWatch is a Windows desktop app for IT administrators. Find devices on a local network, review router status, troubleshoot connectivity and export reports from one workspace.
 
-## Current release
+[Stable download · 0.5.14](https://github.com/muzamilshah5535-max/NetWatch/releases/tag/v0.5.14-build.70) · [Preview source · 0.6.3](https://github.com/muzamilshah5535-max/NetWatch/tree/feature/netwatch-brand) · [Release notes](CHANGELOG.md)
 
-v0.5.14 corrects the Huawei USERDevice field mapping. It reads status from DevStatus (argument 6), connection medium from PortType (argument 7), connection time from Time (argument 8), and DeviceType from argument 12. Optional per-device send/receive byte counters are parsed when the router provides them.
+## Choose a build
 
-The v0.5.13 release used incorrect positional indexes, which caused the router's DevType to appear as Not reported, PortType to appear as connection duration, and IPv6Enabled to appear as device type. v0.5.14 corrects these mappings and adds regression tests that use the actual Huawei field order.
+| Build | What to expect |
+| --- | --- |
+| Stable 0.5.14 | Local discovery, DNS monitoring and read-only Huawei synchronization. Confirmed on the HG8145V5. |
+| Preview 0.6.3 | Dashboard, device profiles, diagnostics, usage estimates, reports, dark mode and multilingual navigation. Physical router validation is pending. |
 
-## Current capabilities
+Download the preview from [Windows build artifacts](https://github.com/muzamilshah5535-max/NetWatch/actions/runs/52321750437). GitHub requires sign-in for artifacts and retains these packages for 30 days. Extract the artifact, then run the installer or unpack the portable ZIP.
 
-- Local IPv4 device discovery with IP and MAC information.
-- Device-name lookup using reverse DNS and Windows NetBIOS.
-- Huawei HG8145V5 / GI2907V5 connected-device synchronization where supported by firmware.
-- Router-reported per-device Online/Offline status in the Huawei Router table.
-- Router-reported connection type and duration.
-- Local last-seen-online history.
-- Optional per-device traffic byte counters when the router response supplies them.
-- Optional local DNS listener and DNS-query metadata.
-- Copyable router diagnostics that exclude passwords and session cookies.
+## Preview dashboard
 
-## Status and traffic interpretation
+![NetWatch dark dashboard with sample devices](docs/dashboard-dark.png)
 
-Online/Offline comes from the router's DevStatus field. Not reported means the response has no recognized status. Not listed means a previously seen device was omitted from the latest router response, which is not treated as proof it is offline. Last seen records when NetWatch last received an Online status from the router.
+[View the light theme](docs/dashboard-light.png). Both screenshots use simulated devices.
 
-Per-device download/upload rates are shown only when the router supplies the corresponding USERDevice traffic counters; they are not estimated from IP/MAC discovery. DNS metadata only includes requests sent to NetWatch's local DNS listener. Devices using another resolver, encrypted DNS, a VPN or cached answers may not appear. DNS names are not a complete browsing history. NetWatch does not decrypt HTTPS or collect page contents, messages, credentials or full URLs.
+## Start with the local inventory
 
-## Product roadmap
+1. On Windows 10 or 11 x64 with .NET Framework 4.8, run NetWatch. Both packages use `%LOCALAPPDATA%\NetWatch`. Back up this folder before testing a preview.
+2. Choose **Refresh devices**. Press **Ctrl+F** to search by name, IP or MAC. Double-click a row for its profile.
+3. For compatible Huawei firmware, open **Routers** and connect. Automatic refresh is optional. Other routers can use local inventory without a login.
+4. Open **Network health** to test connectivity from this PC. Use **Alerts & reports** to export CSV or print to PDF.
 
-See PRODUCT-ROADMAP.md for the all-in-one IT direction, including domain activity, network health, device management, reporting and further bandwidth telemetry.
+Use the language menu for English, Urdu, Arabic or Spanish. Some technical messages remain in English. Select **?** for help with the current page.
 
-Device blocking requires exact-firmware access-control validation and read-after-write verification before it can be enabled.
+## Understand the data
 
-## Security
+- Local entries can be stale. Router association, a LAN response and internet access are separate signals.
+- Rates depend on router firmware. Usage estimates integrate consecutive rate samples and omit gaps. They may include local traffic.
+- DNS monitoring is opt-in. Only requests reaching this PC appear. VPNs, caching and encrypted DNS can limit visibility. Requests cannot prove page visits.
+- Direct device blocking is unavailable. Manage access rules in the router's administration interface.
 
-Router credentials are entered locally and held in memory only; they are not saved to settings or sent to NetWatch servers. Some Huawei firmware uses HTTP with Base64-obscured passwords; Base64 is not encryption. Use HTTP only on a trusted LAN. HTTPS is used only when selected and the certificate validates normally.
+## Privacy and security
 
-Use NetWatch only on networks you own or are authorized to administer.
+Use only on networks you are authorized to administer. Inform users before collecting DNS records. Protect exports and saved device history. The installer adds local-subnet firewall rules for DNS on port 53.
+
+Router credentials stay in memory. Prefer HTTPS with a valid certificate. HTTP exposes credentials to interception. Never include credentials or session cookies in reports.
+
+## Development
+
+The Windows workflow reconstructs the verified source archive, applies the PowerShell patches in `build/`, runs regression tests and packages the WPF app. See the [preview workflow](https://github.com/muzamilshah5535-max/NetWatch/blob/feature/netwatch-brand/.github/workflows/windows-release.yml) and [roadmap](PRODUCT-ROADMAP.md).
