@@ -34,6 +34,8 @@ namespace NetWatch
         readonly ComboBox period=new ComboBox{MinWidth=135,Margin=new Thickness(4)};
         readonly DataGrid usageGrid=Table(290);
         readonly DataGrid inventory=Table(305);
+        readonly TextBlock emptyInventory=LabelText("",14);
+        readonly TextBlock resultsLabel=LabelText("",13);
         readonly TextBox searchDevices=new TextBox{MinWidth=210,Padding=new Thickness(7),Margin=new Thickness(4)};
         readonly StackPanel chartPanel=new StackPanel();
         readonly TextBlock usageTotal=LabelText("",16);
@@ -70,6 +72,7 @@ namespace NetWatch
         static Button ActionButton(string text,Action action)
         {
             var button=new Button{Content=text,Background=Blue,Foreground=Brushes.White,BorderThickness=new Thickness(0)};
+            button.IsEnabledChanged+=(s,e)=>button.Opacity=button.IsEnabled?1:.5;
             button.Click+=(s,e)=>{try{action();}catch(Exception ex){MessageBox.Show(ex.Message,"NetWatch");}};
             return button;
         }
@@ -93,7 +96,7 @@ namespace NetWatch
             if(profileTab!=null)return;
             Width=Math.Min(1260,SystemParameters.WorkArea.Width);
             Height=Math.Min(810,SystemParameters.WorkArea.Height);
-            Title="NetWatch 0.6.1  •  Network operations";
+            Title="NetWatch 0.6.2  •  Network operations";
             try
             {
                 Directory.CreateDirectory(OpsDir);
@@ -121,16 +124,39 @@ namespace NetWatch
                 var row=inventory.SelectedItem as InventoryRow;
                 if(row!=null)OpenProfile(row.Record);
             };
-            inventory.AutoGeneratingColumn+=(s,e)=>{if(e.PropertyName=="Record")e.Cancel=true;};
+            inventory.SelectionMode=DataGridSelectionMode.Single;
+            inventory.AutoGeneratingColumn+=(s,e)=>{
+                if(e.PropertyName=="Record"){e.Cancel=true;return;}
+                if(lastSync==default(DateTime) && (e.PropertyName=="Router" || e.PropertyName=="LAN" || e.PropertyName=="Link")){e.Cancel=true;return;}
+                e.Column.Header=T(e.PropertyName);
+                if(e.PropertyName=="Device"){
+                    e.Column.MinWidth=140;
+                    e.Column.Width=new DataGridLength(1,DataGridLengthUnitType.Star);
+                }
+                if(e.Column is DataGridTextColumn){
+                    var style=new Style(typeof(TextBlock));
+                    style.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center));
+                    style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis));
+                    if(e.PropertyName=="Device")style.Setters.Add(new Setter(TextBlock.FontWeightProperty,FontWeights.SemiBold));
+                    if(e.PropertyName=="IP" || e.PropertyName=="MAC")style.Setters.Add(new Setter(TextBlock.FontFamilyProperty,new FontFamily("Cascadia Mono, Consolas")));
+                    ((DataGridTextColumn)e.Column).ElementStyle=style;
+                }
+            };
             RouterDevicesGrid.MouseDoubleClick+=(s,e)=>OpenProfile(RouterDevicesGrid.SelectedItem as DevicePresenceRecord);
             searchDevices.TextChanged+=(s,e)=>FillInventory();
             dashboard.Children.Add(LabelText("Network overview",25));
+            opsNotice.Margin=new Thickness(4,0,4,0);
             dashboard.Children.Add(opsNotice);
             dashboard.Children.Add(chartPanel);
-            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,ActionButton("Open profile",()=>{
+            var open=ActionButton("Open profile",()=>{
                 var row=inventory.SelectedItem as InventoryRow;
-                if(row!=null)OpenProfile(row.Record);else opsNotice.Text="Select a device first.";
-            }),ActionButton("Routers",()=>Navigate("Routers"))));
+                if(row!=null)OpenProfile(row.Record);else inventory.Focus();
+            });
+            open.IsEnabled=false;
+            inventory.SelectionChanged+=(sender,args)=>open.IsEnabled=inventory.SelectedItem!=null;
+            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,open,ActionButton("Refresh devices",RefreshDevices),ActionButton("Routers",()=>Navigate("Routers"))));
+            dashboard.Children.Add(resultsLabel);
+            dashboard.Children.Add(emptyInventory);
             dashboard.Children.Add(inventory);
             usagePage.Children.Add(LabelText("Data usage",25));
             usagePage.Children.Add(LabelText("Estimates from consecutive router rates during automatic refresh. Gaps, offline devices and missing rates are excluded. Coverage is observed device time. No ISP billing totals."));
@@ -213,6 +239,7 @@ namespace NetWatch
                     foreach(var v in Usage.Between(id,lastSync,now,before.Down,before.Up,rate.Down,rate.Up,gap))AddUsage(v);
             }
             previousRates=auto?current:new Dictionary<string,Rate>();
+            if(lastSync==default(DateTime))inventory.ItemsSource=null;
             lastSync=now;
             foreach(var group in _devicePresence.Items.Where(d=>d.Status=="Online" && !String.IsNullOrWhiteSpace(d.IpAddress)).GroupBy(d=>d.IpAddress))
                 if(group.Select(d=>d.MacAddress).Distinct().Count()>1 && !conflicts.Contains(group.Key))Note("Possible IP conflict • "+group.Key);
@@ -255,10 +282,20 @@ namespace NetWatch
         void FillInventory()
         {
             string q=searchDevices.Text.Trim();
-            inventory.ItemsSource=Combined().Select(d=>new InventoryRow{Record=d,Device=Display(d),Router=d.Status,LAN=d.LanCheck,
+            var previous=inventory.SelectedItem as InventoryRow;
+            var all=Combined();
+            var visible=all.Select(d=>new InventoryRow{Record=d,Device=Display(d),Router=d.Status,LAN=d.LanCheck,
                 IP=d.IpAddress,MAC=d.MacAddress,Group=Metadata(d)[1],Link=d.PortType,LastSeen=d.LastSeenText})
                 .Where(r=>String.Join(" ",r.Device,r.IP,r.MAC,r.Group,r.Router,r.Record.DeviceName).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0)
                 .OrderByDescending(r=>r.Router=="Online").ThenBy(r=>r.Device).ToList();
+            inventory.ItemsSource=visible;
+            if(previous!=null)inventory.SelectedItem=visible.FirstOrDefault(r=>KeyOf(r.Record)==KeyOf(previous.Record));
+            inventory.Visibility=visible.Count==0?Visibility.Collapsed:Visibility.Visible;
+            emptyInventory.Visibility=visible.Count==0?Visibility.Visible:Visibility.Collapsed;
+            emptyInventory.Text=T(all.Count==0?"No devices yet. Refresh the local inventory or connect a router.":"No matches. Try another name, IP or MAC.");
+            resultsLabel.Text=T("Devices")+"     "+visible.Count+" / "+all.Count;
+            inventory.Height=Math.Max(110,Math.Min(ActualHeight-370,38+36*visible.Count+18));
+            if(Double.IsNaN(inventory.Height))inventory.Height=300;
         }
         void RefreshOperations()
         {
@@ -266,15 +303,23 @@ namespace NetWatch
             chartPanel.Children.Clear();
             var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=4};
             var latest=graph.LastOrDefault();
+            if(lastSync==default(DateTime)){
+                var local=Combined();
+                cards.Columns=3;
+                cards.Children.Add(Card("Inventory",local.Count.ToString(),Blue));
+                cards.Children.Add(Card("Named devices",local.Count(d=>!String.IsNullOrWhiteSpace(d.DeviceName) && !d.DeviceName.StartsWith("Unknown",StringComparison.OrdinalIgnoreCase) && d.DeviceName!=d.IpAddress).ToString(),Teal));
+                cards.Children.Add(Card("With MAC",local.Count(d=>KeyOf(d).StartsWith("MAC:")).ToString(),Paint(200,150,58)));
+            }else{
             cards.Children.Add(Card("ONLINE",lastSync==default(DateTime)?"—":_devicePresence.OnlineCount.ToString(),Teal));
             cards.Children.Add(Card("OFFLINE",lastSync==default(DateTime)?"—":_devicePresence.OfflineCount.ToString(),Brushes.IndianRed));
             cards.Children.Add(Card("↓  DOWNLOAD",latest==null?"—":Speed(latest[0]),Teal));
             cards.Children.Add(Card("↑  UPLOAD",latest==null?"—":Speed(latest[1]),Blue));
+            }
             chartPanel.Children.Add(cards);
-            chartPanel.Children.Add(LabelText(lastSync==default(DateTime)?"Local inventory • Router status and traffic require a supported connection.":
+            chartPanel.Children.Add(LabelText(lastSync==default(DateTime)?"Local observations only. Connect a router to verify status and rates.":
                 "Snapshot "+lastSync.ToString("g")+"   •   Other states "+_devicePresence.OtherCount+"   •   Rates from reporting devices only",13));
             if(graph.Any(x=>x!=null))chartPanel.Children.Add(Chart(graph));
-            chartPanel.Children.Add(LabelText(healthSummary,13,Teal));
+            if(lastHealth!=null)chartPanel.Children.Add(LabelText(healthSummary,13,Teal));
             var today=totals.Values.Where(v=>v.Hour.Date==DateTime.Today).ToList();
             if(today.Count>0)
             {
