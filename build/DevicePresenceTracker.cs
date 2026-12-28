@@ -25,6 +25,8 @@ namespace NetWatch
         public string UserSpecifiedDeviceType { get; set; }
         public string ConnectionDuration { get; set; }
         public string Status { get; set; }
+        public string LanCheck { get; set; } = "Unchecked";
+        public string InternetCheck { get { return "Unknown"; } }
         public long? TrafficSendRateBytesPerSecond { get; set; }
         public long? TrafficReceiveRateBytesPerSecond { get; set; }
         public DateTime LastSeen { get; set; }
