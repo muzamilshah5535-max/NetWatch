@@ -93,7 +93,7 @@ namespace NetWatch
             if(profileTab!=null)return;
             Width=Math.Min(1260,SystemParameters.WorkArea.Width);
             Height=Math.Min(810,SystemParameters.WorkArea.Height);
-            Title="NetWatch 0.6.0  •  Network operations";
+            Title="NetWatch 0.6.1  •  Network operations";
             try
             {
                 Directory.CreateDirectory(OpsDir);
@@ -112,7 +112,7 @@ namespace NetWatch
             WorkspaceTabs.Items.Insert(0,home);
             WorkspaceTabs.SelectedItem=home;
             profileTab=Page("Device profile",profile);
-            profile.Children.Add(LabelText("Double-click a device in Dashboard or Huawei Router to open its profile.",16));
+            profile.Children.Add(LabelText("Double-click a device in Dashboard or Routers to open its profile.",16));
             Page("Data usage",usagePage);
             Page("Network health",healthPage);
             Page("Topology",topology);
@@ -130,7 +130,7 @@ namespace NetWatch
             dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,ActionButton("Open profile",()=>{
                 var row=inventory.SelectedItem as InventoryRow;
                 if(row!=null)OpenProfile(row.Record);else opsNotice.Text="Select a device first.";
-            }),ActionButton("Huawei Router",()=>Navigate("Huawei Router"))));
+            }),ActionButton("Routers",()=>Navigate("Routers"))));
             dashboard.Children.Add(inventory);
             usagePage.Children.Add(LabelText("Data usage",25));
             usagePage.Children.Add(LabelText("Estimates from consecutive router rates during automatic refresh. Gaps, offline devices and missing rates are excluded. Coverage is observed device time. No ISP billing totals."));
@@ -154,11 +154,12 @@ namespace NetWatch
             InitPrivacy();
             InitHealth();
             RefreshOperations();
+            SetupWorkspace();
             Closed+=(s,e)=>healthTimer.Stop();
         }
         void Navigate(string title)
         {
-            foreach(TabItem item in WorkspaceTabs.Items)if(Convert.ToString(item.Header)==title)WorkspaceTabs.SelectedItem=item;
+            foreach(TabItem item in WorkspaceTabs.Items)if(Convert.ToString(item.Tag??item.Header)==title)WorkspaceTabs.SelectedItem=item;
         }
         static IEnumerable<string> Lines(string name)
         {
@@ -254,7 +255,7 @@ namespace NetWatch
         void FillInventory()
         {
             string q=searchDevices.Text.Trim();
-            inventory.ItemsSource=_devicePresence.Items.Select(d=>new InventoryRow{Record=d,Device=Display(d),Router=d.Status,LAN=d.LanCheck,
+            inventory.ItemsSource=Combined().Select(d=>new InventoryRow{Record=d,Device=Display(d),Router=d.Status,LAN=d.LanCheck,
                 IP=d.IpAddress,MAC=d.MacAddress,Group=Metadata(d)[1],Link=d.PortType,LastSeen=d.LastSeenText})
                 .Where(r=>String.Join(" ",r.Device,r.IP,r.MAC,r.Group,r.Router,r.Record.DeviceName).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0)
                 .OrderByDescending(r=>r.Router=="Online").ThenBy(r=>r.Device).ToList();
@@ -265,12 +266,12 @@ namespace NetWatch
             chartPanel.Children.Clear();
             var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=4};
             var latest=graph.LastOrDefault();
-            cards.Children.Add(Card("ONLINE",_devicePresence.OnlineCount.ToString(),Teal));
-            cards.Children.Add(Card("OFFLINE",_devicePresence.OfflineCount.ToString(),Brushes.IndianRed));
+            cards.Children.Add(Card("ONLINE",lastSync==default(DateTime)?"—":_devicePresence.OnlineCount.ToString(),Teal));
+            cards.Children.Add(Card("OFFLINE",lastSync==default(DateTime)?"—":_devicePresence.OfflineCount.ToString(),Brushes.IndianRed));
             cards.Children.Add(Card("↓  DOWNLOAD",latest==null?"—":Speed(latest[0]),Teal));
             cards.Children.Add(Card("↑  UPLOAD",latest==null?"—":Speed(latest[1]),Blue));
             chartPanel.Children.Add(cards);
-            chartPanel.Children.Add(LabelText(lastSync==default(DateTime)?"Connect in Huawei Router to load current devices. Saved entries are unchecked.":
+            chartPanel.Children.Add(LabelText(lastSync==default(DateTime)?"Local inventory • Router status and traffic require a supported connection.":
                 "Snapshot "+lastSync.ToString("g")+"   •   Other states "+_devicePresence.OtherCount+"   •   Rates from reporting devices only",13));
             if(graph.Any(x=>x!=null))chartPanel.Children.Add(Chart(graph));
             chartPanel.Children.Add(LabelText(healthSummary,13,Teal));
@@ -289,12 +290,15 @@ namespace NetWatch
             topology.Children.Add(LabelText("Router connections",25));
             topology.Children.Add(LabelText("Logical groups by reported medium • physical hops unknown"));
             topology.Children.Add(Card("GATEWAY",RouterHostBox.Text,Blue));
-            foreach(var g in _devicePresence.Items.Where(d=>d.Status=="Online").GroupBy(d=>d.PortType))
+            foreach(var g in Combined().Where(d=>d.Status=="Online" || d.Status=="Unknown").GroupBy(d=>d.Status=="Online"?d.PortType:"LAN • unverified"))
             {
                 topology.Children.Add(LabelText("↳   "+(String.IsNullOrWhiteSpace(g.Key)?"Unspecified":g.Key)+"   /   "+g.Count(),16));
                 topology.Children.Add(Row(g.Select(d=>(UIElement)ActionButton(Display(d)+"   "+d.IpAddress,()=>OpenProfile(d))).ToArray()));
             }
             RefreshUsage();
+            Localize(chartPanel);
+            Localize(topology);
+            Localize(usagePage);
         }
         class UsageRow
         {
@@ -332,6 +336,7 @@ namespace NetWatch
             WorkspaceTabs.SelectedItem=profileTab;
             string id=KeyOf(d);
             profile.Children.Clear();
+            Dispatcher.BeginInvoke(new Action(()=>Localize(profile)));
             profile.Children.Add(LabelText(Display(d),25));
             profile.Children.Add(LabelText(d.IpAddress+"     •     "+d.MacAddress+"     •     "+d.PortType+"     •     "+d.DeviceTypeDisplay));
             profile.Children.Add(LabelText("Router  "+d.Status+"     /     Last seen  "+d.LastSeenText+"     /     Duration  "+d.ConnectionDuration));
@@ -519,7 +524,7 @@ namespace NetWatch
         void ExportInventory()
         {
             Export("inventory",new[]{new[]{"Device","IP","MAC","Router","LAN","Link","Last seen","Group","Vendor","Notes"}}
-                .Concat(_devicePresence.Items.Select(d=>new[]{Display(d),d.IpAddress,d.MacAddress,d.Status,d.LanCheck,d.PortType,d.LastSeenText,Metadata(d)[1],Metadata(d)[2],Metadata(d)[3]})));
+                .Concat(Combined().Select(d=>new[]{Display(d),d.IpAddress,d.MacAddress,d.Status,d.LanCheck,d.PortType,d.LastSeenText,Metadata(d)[1],Metadata(d)[2],Metadata(d)[3]})));
         }
         void PrintReport()
         {
@@ -529,7 +534,7 @@ namespace NetWatch
             Action<string> line=value=>doc.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run(value)));
             line("NetWatch    /    "+DateTime.Now.ToString("g"));
             line(healthSummary);
-            foreach(var d in _devicePresence.Items)line(Display(d)+"    "+d.IpAddress+"    "+d.MacAddress+"    "+d.Status+"    "+d.LastSeenText);
+            foreach(var d in Combined())line(Display(d)+"    "+d.IpAddress+"    "+d.MacAddress+"    "+d.Status+"    "+d.LastSeenText);
             RefreshUsage();
             line("Estimated usage    "+since.Text+" – "+until.Text);
             foreach(var row in usageRows)line(row.Device+"    "+row.Identity+"    "+row.Total+"    "+row.Coverage);
