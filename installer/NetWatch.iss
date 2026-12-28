@@ -1,9 +1,10 @@
 #define MyAppName "NetWatch"
-#define MyAppVersion "0.6.2"
+#define MyAppVersion "0.6.3"
 #define MyAppPublisher "NetWatch"
 #define MyAppExeName "NetWatch.exe"
 
 [Setup]
+SetupIconFile=NetWatch.ico
 AppId={{65F52F9A-920A-4C8A-9D86-4F1FA610DF90}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
