@@ -11,7 +11,13 @@ namespace NetWatch
 {
     public partial class MainWindow
     {
-        const string Strings=@"Dashboard|ڈیش بورڈ|لوحة التحكم|Panel
+        const string Strings=@"Inventory|آلات کی فہرست|قائمة الأجهزة|Inventario
+Named devices|نام والے آلات|أجهزة مسماة|Con nombre
+With MAC|میک کے ساتھ|بعنوان MAC|Con MAC
+Local observations only. Connect a router to verify status and rates.|صرف مقامی ریکارڈ۔ حالت اور رفتار جاننے کے لیے راؤٹر جوڑیں۔|رصد محلي فقط. صل الموجّه للتحقق من الحالة والسرعة.|Solo datos locales. Conecta un router para verificar estado y velocidad.
+No matches. Try another name, IP or MAC.|کوئی نتیجہ نہیں۔ دوسرا نام یا پتہ آزمائیں۔|لا نتائج. جرّب اسما أو عنوانا آخر.|Sin resultados. Prueba otro nombre, IP o MAC.
+No devices yet. Refresh the local inventory or connect a router.|آلات کی فہرست تازہ کریں یا راؤٹر جوڑیں۔|حدّث قائمة الأجهزة أو صل الموجّه.|Actualiza el inventario o conecta un router.
+Dashboard|ڈیش بورڈ|لوحة التحكم|Panel
 Devices|آلات|الأجهزة|Dispositivos
 Routers|راؤٹرز|الموجّهات|Routers
 Domains|ڈومینز|النطاقات|Dominios
@@ -116,11 +122,13 @@ Setup & limits|Review monitoring requirements before changing client DNS.|ڈی �
             }
             if(node is CheckBox)((CheckBox)node).Foreground=night?Brushes.WhiteSmoke:Ink;
             if(node is DataGrid){
+                StyleGrid((DataGrid)node);
                 foreach(var col in ((DataGrid)node).Columns)if(col.Header is string)col.Header=Translate(col,(string)col.Header);
                 return;
             }
             if(node is TextBlock){
                 var t=(TextBlock)node;
+                if(t==resultsLabel || t==emptyInventory){t.Foreground=night?Brushes.WhiteSmoke:Ink;return;}
                 if(t.Foreground!=Teal && t.Foreground!=Blue)t.Foreground=night?Brushes.WhiteSmoke:Ink;
                 else if(night)t.Foreground=Brushes.Gold;
                 if((String.IsNullOrEmpty(t.Name) && t.Inlines.Count<=1 && words.ContainsKey(t.Text)) || originals.TryGetValue(t,out var ignored))
@@ -138,6 +146,33 @@ Setup & limits|Review monitoring requirements before changing client DNS.|ڈی �
             }
             if(node is ItemsControl || node is TextBox || node is PasswordBox)return;
             foreach(var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>().ToArray())Localize(child);
+        }
+        static Brush Paint(byte r,byte g,byte b){return new SolidColorBrush(Color.FromRgb(r,g,b));}
+        void StyleGrid(DataGrid grid)
+        {
+            Brush surface=night?Paint(28,44,65):Brushes.White;
+            Brush text=night?Brushes.WhiteSmoke:Ink;
+            grid.Background=surface;grid.Foreground=text;
+            grid.RowBackground=surface;
+            grid.AlternatingRowBackground=night?Paint(32,49,71):Paint(248,250,253);
+            grid.GridLinesVisibility=DataGridGridLinesVisibility.None;
+            grid.RowHeight=36;grid.ColumnHeaderHeight=36;
+            grid.BorderBrush=night?Paint(53,73,97):Paint(220,227,236);
+            grid.BorderThickness=new Thickness(1);
+            grid.SelectionUnit=DataGridSelectionUnit.FullRow;
+            grid.Resources[SystemColors.HighlightBrushKey]=Paint(35,83,130);
+            grid.Resources[SystemColors.InactiveSelectionHighlightBrushKey]=night?Paint(56,78,106):Paint(216,231,247);
+            grid.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey]=text;
+            var header=new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader));
+            header.Setters.Add(new Setter(Control.BackgroundProperty,night?Paint(41,60,84):Paint(232,238,246)));
+            header.Setters.Add(new Setter(Control.ForegroundProperty,text));
+            header.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(9,0,9,0)));
+            header.Setters.Add(new Setter(Control.FontWeightProperty,FontWeights.SemiBold));
+            grid.ColumnHeaderStyle=header;
+            var cell=new Style(typeof(DataGridCell));
+            cell.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(7,0,4,0)));
+            cell.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty,VerticalAlignment.Center));
+            grid.CellStyle=cell;
         }
         void ApplyPreferences()
         {
@@ -159,11 +194,22 @@ Setup & limits|Review monitoring requirements before changing client DNS.|ڈی �
                 if(panel is Panel)((Panel)panel).Background=night?Ink:Brushes.WhiteSmoke;
                 if(panel is Control)((Control)panel).Background=night?Ink:Brushes.WhiteSmoke;
             }
+            logView.Background=night?Ink:Brushes.White;
+            logView.Foreground=night?Brushes.WhiteSmoke:Ink;
             RefreshOperations();
         }
         void SetupWorkspace()
         {
-            foreach(TabItem page in WorkspaceTabs.Items)page.Tag=page.Header;
+            var icons=new Dictionary<string,string>{
+                {"Dashboard","\uE80F"},{"Devices","\uE772"},{"Routers","\uE968"},{"Domains","\uE774"},
+                {"Traffic","\uE9D9"},{"Data usage","\uE9D2"},{"DNS monitor","\uE9D9"},{"DNS history","\uE81C"},
+                {"Topology","\uEC27"},{"Network health","\uE95E"},{"Device profile","\uE77B"},
+                {"Alerts & reports","\uEA8F"},{"Setup & limits","\uE713"}};
+            foreach(TabItem page in WorkspaceTabs.Items){
+                page.Tag=page.Header;
+                string glyph;
+                page.Uid=icons.TryGetValue((string)page.Tag,out glyph)?glyph:"\uE8A5";
+            }
             var prefs=Lines("appearance.txt").FirstOrDefault()??"00";
             locale=prefs.Length>0 && prefs[0]>='0' && prefs[0]<='3'?prefs[0]-'0':0;
             night=prefs.EndsWith("1") && prefs.Length==2;
