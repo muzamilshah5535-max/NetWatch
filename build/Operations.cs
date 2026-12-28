@@ -607,8 +607,8 @@ namespace NetWatch
             timer.Tick+=async(s,e)=>await refresh();
             live.Checked+=(s,e)=>timer.Start();
             live.Unchecked+=(s,e)=>timer.Stop();
-            page.Selected+=async(s,e)=>{if(e.OriginalSource==page)await refresh();};
-            page.Unselected+=(s,e)=>{if(e.OriginalSource==page){timer.Stop();live.IsChecked=false;grid.ItemsSource=null;data.Clear();}};
+            WorkspaceTabs.SelectionChanged+=async(s,e)=>{if(e.OriginalSource==WorkspaceTabs && page.IsSelected)await refresh();};
+            WorkspaceTabs.SelectionChanged+=(s,e)=>{if(e.OriginalSource==WorkspaceTabs && !page.IsSelected){timer.Stop();live.IsChecked=false;grid.ItemsSource=null;data.Clear();}};
             Closed+=(s,e)=>timer.Stop();
             filter.TextChanged+=(s,e)=>show();
             panel.Children.Add(LabelText("Apps on this PC",25));
