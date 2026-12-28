@@ -60,8 +60,8 @@ foreach ($mode in 'light','dark') {
     $stream=[IO.File]::Create((Join-Path $PWD "preview-$mode.png"))
     try{$png.Save($stream)}finally{$stream.Dispose()}
 }
-$window.Close()
 $static=[Reflection.BindingFlags]'NonPublic,Static'
 $rows=$type.GetMethod('AppSnapshot',$static).Invoke($null,$null)
 foreach($entry in $rows){if($entry.Connections -ne ($entry.IPv4+$entry.IPv6)){throw 'App connection total mismatch'}}
 Write-Host 'Windows local TCP snapshot passed'
+$window.Close()
