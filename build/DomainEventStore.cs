@@ -94,6 +94,33 @@ namespace NetWatch
             return result;
         }
 
+        public void RemoveBefore(DateTime cutoff)
+        {
+            lock(Sync)
+            {
+                if(!File.Exists(_filePath))return;
+                if(cutoff==DateTime.MaxValue){File.Delete(_filePath);return;}
+                string temp=_filePath+"."+Guid.NewGuid()+".tmp";
+                try
+                {
+                    using(var output=new StreamWriter(temp,false,new UTF8Encoding(false)))
+                    {
+                        bool header=true;
+                        foreach(string line in File.ReadLines(_filePath))
+                        {
+                            if(header){output.WriteLine(line);header=false;continue;}
+                            string[] fields=ParseCsvLine(line);
+                            DateTime time;
+                            if(fields.Length==0 || !DateTime.TryParse(fields[0],CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out time) || time>=cutoff)
+                                output.WriteLine(line);
+                        }
+                    }
+                    File.Replace(temp,_filePath,null);
+                }
+                finally{if(File.Exists(temp))File.Delete(temp);}
+            }
+        }
+
         private void UpgradeLegacyHeader()
         {
             if (!File.Exists(_filePath) || new FileInfo(_filePath).Length == 0) return;
@@ -143,3 +170,4 @@ namespace NetWatch
         }
     }
 }
+
