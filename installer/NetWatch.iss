@@ -1,5 +1,5 @@
 #define MyAppName "NetWatch"
-#define MyAppVersion "0.6.1"
+#define MyAppVersion "0.6.2"
 #define MyAppPublisher "NetWatch"
 #define MyAppExeName "NetWatch.exe"
 
