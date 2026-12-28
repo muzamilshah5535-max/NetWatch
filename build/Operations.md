@@ -10,3 +10,5 @@ Install with NetWatch-Setup.exe or extract the portable ZIP and run NetWatch.exe
 6. Alerts & reports exports local CSV and printable reports. Choose Microsoft Print to PDF to save a PDF. Protect these files. Activity log keeps 1,000 entries. Rates, usage and DNS files persist locally across uninstall. Close NetWatch before archiving or removing saved data.
 
 This is a preview. The Huawei login and device parser are retained from the earlier release. Verify with your router before relying on the measurements.
+
+Use DNS history for a custom local date range or to clear old requests after stopping collection. Standard filters use the latest 5,000 records. The dashboard flags duplicate active IP addresses from router snapshots. Vendor is a manual label.
