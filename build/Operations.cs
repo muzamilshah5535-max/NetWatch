@@ -105,7 +105,7 @@ namespace NetWatch
             if(profileTab!=null)return;
             Width=Math.Min(1260,SystemParameters.WorkArea.Width);
             Height=Math.Min(810,SystemParameters.WorkArea.Height);
-            Title="NetWatch 0.6.3  •  Network operations";
+            Title="NetWatch 0.6.4  •  Network operations";
             try
             {
                 Directory.CreateDirectory(OpsDir);
@@ -180,7 +180,7 @@ namespace NetWatch
             open.Visibility=Visibility.Collapsed;
             open.ToolTip="Double-click a device or select a row to inspect it.";
             inventory.SelectionChanged+=(sender,args)=>open.Visibility=inventory.SelectedItem!=null?Visibility.Visible:Visibility.Collapsed;
-            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,ActionButton("Routers",()=>Navigate("Routers")),ActionButton("Network health",()=>Navigate("Network health")),open));
+            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,ActionButton("Routers",()=>Navigate("Routers")),ActionButton("Apps on this PC",()=>Navigate("Apps on this PC")),open));
             dashboard.Children.Add(resultsLabel);
             dashboard.Children.Add(emptyInventory);
             dashboard.Children.Add(inventory);
@@ -204,6 +204,7 @@ namespace NetWatch
                 ActionButton("Inventory CSV",ExportInventory),ActionButton("Print / PDF",PrintReport)));
             logPage.Children.Add(logView);
             InitPrivacy();
+            InitApps();
             InitHealth();
             RefreshOperations();
             SetupWorkspace();
@@ -521,6 +522,103 @@ namespace NetWatch
             profile.Children.Clear();
             profile.Children.Add(LabelText("Reopen the device to refresh its DNS history."));
             MessageBox.Show("Saved DNS history updated.","NetWatch");
+        }
+        [System.Runtime.InteropServices.DllImport("iphlpapi.dll")]
+        static extern uint GetExtendedTcpTable(IntPtr buffer,ref int size,bool sort,int family,int tableClass,uint reserved);
+        sealed class AppRow
+        {
+            public string Application{get;set;}
+            public int PID{get;set;}
+            public int IPv4{get;set;}
+            public int IPv6{get;set;}
+            public int Connections {get{return IPv4+IPv6;}}
+        }
+        // OWNER_PID_CONNECTIONS. Keep counts only, excluding loopback.
+        static List<AppRow> AppSnapshot()
+        {
+            var rows=new Dictionary<int,AppRow>();
+            foreach(int family in new[]{2,23})
+            {
+                int size=0;
+                uint code=GetExtendedTcpTable(IntPtr.Zero,ref size,false,family,4,0);
+                if(code==50 || code==232)continue;
+                for(int retry=0;code==122 && retry<4;retry++){
+                    int length=size;
+                    var buffer=System.Runtime.InteropServices.Marshal.AllocHGlobal(length);
+                    try{
+                        code=GetExtendedTcpTable(buffer,ref size,false,family,4,0);
+                        if(code!=0)continue;
+                        int stride=family==2?24:56;
+                        int count=System.Runtime.InteropServices.Marshal.ReadInt32(buffer);
+                        if(count<0 || count>(length-4)/stride)throw new InvalidDataException("Invalid TCP snapshot.");
+                        for(int i=0;i<count;i++){
+                            var row=IntPtr.Add(buffer,4+i*stride);
+                            if(System.Runtime.InteropServices.Marshal.ReadInt32(row,family==2?0:48)!=5)continue;
+                            var addr=new byte[family==2?4:16];
+                            System.Runtime.InteropServices.Marshal.Copy(IntPtr.Add(row,family==2?12:24),addr,0,addr.Length);
+                            var remote=new IPAddress(addr);
+                            if(IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6?remote.MapToIPv4():remote))continue;
+                            int pid=System.Runtime.InteropServices.Marshal.ReadInt32(row,stride-4);
+                            AppRow app;
+                            if(!rows.TryGetValue(pid,out app)){
+                                string name="Unavailable";
+                                try{using(var process=System.Diagnostics.Process.GetProcessById(pid))name=process.ProcessName;}
+                                catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+                                rows[pid]=app=new AppRow{Application=name,PID=pid};
+                            }
+                            if(family==2)app.IPv4++;else app.IPv6++;
+                        }
+                    }finally{System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer);}
+                }
+                if(code!=0)throw new System.ComponentModel.Win32Exception((int)code);
+            }
+            return rows.Values.OrderByDescending(x=>x.Connections).ThenBy(x=>x.Application).ToList();
+        }
+        void InitApps()
+        {
+            var panel=new StackPanel();
+            var page=Page("Apps on this PC",panel);
+            var grid=Table(350);
+            var summary=LabelText("",14);
+            var filter=new TextBox{Width=185,Padding=new Thickness(6),Margin=new Thickness(4),ToolTip="Process name or PID"};
+            var live=new CheckBox{Content="Every 5 seconds",VerticalAlignment=VerticalAlignment.Center};
+            var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};
+            var data=new List<AppRow>();
+            string stamp="";
+            bool busy=false;
+            Action show=()=>{
+                string q=filter.Text.Trim();
+                var visible=data.Where(r=>r.Application.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0 || r.PID.ToString().Contains(q)).ToList();
+                grid.ItemsSource=visible;
+                summary.Text=stamp+"    •    "+visible.Count+" processes    /    "+visible.Sum(r=>r.Connections)+" established TCP connections";
+            };
+            Func<Task> refresh=async()=>{
+                if(busy || !page.IsSelected)return;
+                busy=true;
+                try{
+                    var snapshot=await Task.Run(()=>AppSnapshot());
+                    if(!page.IsSelected)return;
+                    data=snapshot;stamp=DateTime.Now.ToString("T");show();
+                }catch(Exception ex){data.Clear();grid.ItemsSource=null;summary.Text=ex.Message;}
+                finally{busy=false;}
+            };
+            var update=new Button{Content="Refresh"};
+            update.Click+=async(s,e)=>await refresh();
+            timer.Tick+=async(s,e)=>await refresh();
+            live.Checked+=(s,e)=>timer.Start();
+            live.Unchecked+=(s,e)=>timer.Stop();
+            page.Selected+=async(s,e)=>{if(e.OriginalSource==page)await refresh();};
+            page.Unselected+=(s,e)=>{if(e.OriginalSource==page){timer.Stop();live.IsChecked=false;grid.ItemsSource=null;data.Clear();}};
+            Closed+=(s,e)=>timer.Stop();
+            filter.TextChanged+=(s,e)=>show();
+            panel.Children.Add(LabelText("Apps on this PC",25));
+            panel.Children.Add(LabelText("Local Windows processes with established TCP connections, including LAN and idle connections. Excludes loopback and UDP. Counts cannot measure bandwidth or prove active use.",14));
+            panel.Children.Add(Row(LabelText("Search"),filter,update,live,ActionButton("Export CSV",()=>{
+                var active=grid.ItemsSource as List<AppRow>;
+                if(active==null || active.Count==0)return;
+                Export("local-apps",new[]{new[]{"Time","Process","PID","IPv4","IPv6","Connections"}}.Concat(active.Select(x=>new[]{stamp,x.Application,x.PID.ToString(),x.IPv4.ToString(),x.IPv6.ToString(),x.Connections.ToString()})));
+            })));
+            panel.Children.Add(summary);panel.Children.Add(grid);
         }
         void InitHealth()
         {
