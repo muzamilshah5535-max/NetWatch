@@ -83,7 +83,17 @@ $routerModes=@'
 Replace-Required 'MainWindow.xaml' '<TextBlock Text="Read connected devices from your Huawei router" FontSize="22" FontWeight="SemiBold" Foreground="#172033"/>' $routerModes
 $brand=@'
 <StackPanel Orientation="Horizontal">
-  <Image Width="44" Height="44" Source="Assets/NetWatch.ico" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,10,-10"/>
+  <Viewbox Width="44" Height="44" Margin="0,0,10,-10">
+    <Canvas Width="256" Height="256">
+      <Rectangle Width="246" Height="246" RadiusX="60" RadiusY="60" Canvas.Left="5" Canvas.Top="5" Stroke="#425773" StrokeThickness="5">
+        <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0.85,1"><GradientStop Color="#28456A" Offset="0"/><GradientStop Color="#081327" Offset="1"/></LinearGradientBrush></Rectangle.Fill>
+      </Rectangle>
+      <Path Stroke="#F7CB70" StrokeThickness="10" StrokeLineJoin="Round" Fill="#0E2038" Data="M49,157 V77 L128,33 L207,77 V157 Q205,184 128,225 Q51,184 49,157 Z"/>
+      <Path Stroke="#F7CB70" StrokeThickness="20" StrokeLineJoin="Round" Data="M89,158 V91 L167,165 V98"/>
+      <Ellipse Width="34" Height="34" Canvas.Left="72" Canvas.Top="146" Fill="#83ECDE" Stroke="#0E2038" StrokeThickness="5"/>
+      <Ellipse Width="34" Height="34" Canvas.Left="150" Canvas.Top="76" Fill="#83ECDE" Stroke="#0E2038" StrokeThickness="5"/>
+    </Canvas>
+  </Viewbox>
   <TextBlock Text="NetWatch" Foreground="White" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="25" FontWeight="SemiBold"/>
 </StackPanel>
 '@
