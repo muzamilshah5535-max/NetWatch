@@ -13,6 +13,7 @@ $tabs=$window.FindName('WorkspaceTabs')
 $picker=$window.FindName('LanguagePicker')
 if(!$tabs -or $tabs.Items.Count -lt 12 -or $picker.Items.Count -ne 4){throw 'Missing workspace pages or language options'}
 $rows=$type.GetField('_devices',$flags).GetValue($window)
+$rows.Clear()
 $sample=New-Object NetWatch.DeviceRecord
 $sample.IpAddress='192.0.2.33'
 $sample.MacAddress='02:00:00:00:00:33'
@@ -33,3 +34,30 @@ if(($headers|Sort-Object -Unique).Count -ne 4){throw 'Translation regression'}
 $picker.SelectedIndex=0
 if($tabs.Items[0].Header -ne 'Dashboard'){throw 'English restoration failed'}
 Write-Host 'Workspace languages, direction and simulated local inventory passed'
+$rows.Clear()
+foreach($n in 1..5){
+ $demo=New-Object NetWatch.DeviceRecord
+ $demo.IpAddress="192.0.2.$n"
+ $demo.MacAddress="02:00:00:00:00:0$n"
+ $demo.DeviceName=@("Atlas","Studio PC","Office printer","Guest tablet","Unknown")[$n-1]
+ $rows.Add($demo)
+}
+$tabs.SelectedIndex=0
+$window.Width=1180
+$window.Height=740
+$window.Show()
+foreach ($mode in 'light','dark') {
+    if($mode -eq 'dark'){
+        $window.FindName('ThemeSwitch').RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Button]::ClickEvent))
+    }
+    $window.UpdateLayout()
+    $window.Dispatcher.Invoke([Action]{},[System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
+    $root=$window.Content
+    $image=New-Object System.Windows.Media.Imaging.RenderTargetBitmap([int]$root.ActualWidth,[int]$root.ActualHeight,96,96,[System.Windows.Media.PixelFormats]::Pbgra32)
+    $image.Render($root)
+    $png=New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+    $png.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($image))
+    $stream=[IO.File]::Create((Join-Path $PWD "preview-$mode.png"))
+    try{$png.Save($stream)}finally{$stream.Dispose()}
+}
+$window.Close()
