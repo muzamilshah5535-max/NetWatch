@@ -78,11 +78,20 @@ namespace NetWatch
         }
         static Border Card(string title,string value,Brush color)
         {
-            var p=new StackPanel();
-            p.Children.Add(LabelText(title,12,Brushes.SlateGray));
-            p.Children.Add(LabelText(value,21,color));
-            return new Border{Child=p,Background=Brushes.White,Padding=new Thickness(10),CornerRadius=new CornerRadius(9),
-                Margin=new Thickness(4),BorderThickness=new Thickness(0,0,0,3),BorderBrush=color};
+            var layout=new DockPanel{LastChildFill=true};
+            string glyph=title=="Inventory"?"\uE772":title=="Named devices"?"\uE77B":title=="With MAC"?"\uE968":
+                title=="ONLINE"?"\uE73E":title=="OFFLINE"?"\uE711":title.StartsWith("↓")?"\uE896":"\uE898";
+            var icon=new Border{Tag="metric-icon",CornerRadius=new CornerRadius(12),Height=40,Width=40,
+                Background=Paint(22,44,70),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,0,4,0),
+                Child=new TextBlock{Tag="metric-glyph",Text=glyph,FontFamily=new FontFamily("Segoe MDL2 Assets"),
+                    FontSize=18,Foreground=Paint(250,210,124),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
+            DockPanel.SetDock(icon,Dock.Right);layout.Children.Add(icon);
+            var stack=new StackPanel();
+            var caption=LabelText(title,13);caption.Tag="caption";stack.Children.Add(caption);
+            var number=LabelText(value,value.Length>8?19:28);number.Margin=new Thickness(5,0,0,3);stack.Children.Add(number);
+            layout.Children.Add(stack);
+            return new Border{Child=layout,Background=Brushes.White,Padding=new Thickness(13,10,13,10),CornerRadius=new CornerRadius(12),
+                Margin=new Thickness(4,5,4,9),BorderThickness=new Thickness(3,0,0,0),BorderBrush=color};
         }
         TabItem Page(string title,StackPanel p)
         {
@@ -96,7 +105,7 @@ namespace NetWatch
             if(profileTab!=null)return;
             Width=Math.Min(1260,SystemParameters.WorkArea.Width);
             Height=Math.Min(810,SystemParameters.WorkArea.Height);
-            Title="NetWatch 0.6.2  •  Network operations";
+            Title="NetWatch 0.6.3  •  Network operations";
             try
             {
                 Directory.CreateDirectory(OpsDir);
@@ -148,10 +157,21 @@ namespace NetWatch
             };
             RouterDevicesGrid.MouseDoubleClick+=(s,e)=>OpenProfile(RouterDevicesGrid.SelectedItem as DevicePresenceRecord);
             searchDevices.TextChanged+=(s,e)=>FillInventory();
-            dashboard.Children.Add(LabelText("Network overview",25));
+            var heading=new DockPanel();
+            var refresh=ActionButton("Refresh devices",RefreshDevices);
+            refresh.Background=Paint(243,201,116);refresh.Foreground=Ink;refresh.FontWeight=FontWeights.SemiBold;
+            DockPanel.SetDock(refresh,Dock.Right);heading.Children.Add(refresh);
+            heading.Children.Add(LabelText("Network overview",26));
+            dashboard.Children.Add(heading);
             opsNotice.Margin=new Thickness(4,0,4,0);
             dashboard.Children.Add(opsNotice);
             dashboard.Children.Add(chartPanel);
+            searchDevices.ToolTip="Ctrl+F";
+            PreviewKeyDown+=(sender,key)=>{
+                if(key.Key==System.Windows.Input.Key.F && System.Windows.Input.Keyboard.Modifiers==System.Windows.Input.ModifierKeys.Control){
+                    Navigate("Dashboard");Dispatcher.BeginInvoke(new Action(()=>{searchDevices.Focus();searchDevices.SelectAll();}));key.Handled=true;
+                }
+            };
             searchDevices.VerticalContentAlignment=VerticalAlignment.Center;
             var open=ActionButton("Open profile",()=>{
                 var row=inventory.SelectedItem as InventoryRow;
@@ -160,7 +180,7 @@ namespace NetWatch
             open.Visibility=Visibility.Collapsed;
             open.ToolTip="Double-click a device or select a row to inspect it.";
             inventory.SelectionChanged+=(sender,args)=>open.Visibility=inventory.SelectedItem!=null?Visibility.Visible:Visibility.Collapsed;
-            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,ActionButton("Refresh devices",RefreshDevices),ActionButton("Routers",()=>Navigate("Routers")),open));
+            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,ActionButton("Routers",()=>Navigate("Routers")),ActionButton("Network health",()=>Navigate("Network health")),open));
             dashboard.Children.Add(resultsLabel);
             dashboard.Children.Add(emptyInventory);
             dashboard.Children.Add(inventory);
@@ -324,7 +344,10 @@ namespace NetWatch
             chartPanel.Children.Add(cards);
             chartPanel.Children.Add(LabelText(lastSync==default(DateTime)?"Local observations only. Connect a router to verify status and rates.":
                 "Snapshot "+lastSync.ToString("g")+"   •   Other states "+_devicePresence.OtherCount+"   •   Rates from reporting devices only",13));
-            if(graph.Any(x=>x!=null))chartPanel.Children.Add(Chart(graph));
+            if(graph.Any(x=>x!=null)){
+                chartPanel.Children.Add(LabelText("↓ Download  ·  turquoise       ↑ Upload  ·  blue       /       "+graph.Count+" samples",12));
+                chartPanel.Children.Add(Chart(graph));
+            }
             if(lastHealth!=null)chartPanel.Children.Add(LabelText(healthSummary,13,Teal));
             var today=totals.Values.Where(v=>v.Hour.Date==DateTime.Today).ToList();
             if(today.Count>0)
