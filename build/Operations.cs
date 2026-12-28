@@ -1,0 +1,481 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using System.Threading.Tasks;
+using System.Text;
+using Microsoft.Win32;
+
+namespace NetWatch
+{
+    public partial class MainWindow
+    {
+        static readonly string OpsDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NetWatch");
+        static readonly Brush Ink=new SolidColorBrush(Color.FromRgb(21,37,63));
+        static readonly Brush Teal=new SolidColorBrush(Color.FromRgb(0,126,127));
+        static readonly Brush Blue=new SolidColorBrush(Color.FromRgb(37,99,235));
+        readonly Dictionary<string,string[]> labels=new Dictionary<string,string[]>();
+        readonly Dictionary<string,string> states=new Dictionary<string,string>();
+        readonly Dictionary<string,Usage> totals=new Dictionary<string,Usage>();
+        readonly List<string> journal=new List<string>();
+        readonly Queue<double[]> graph=new Queue<double[]>();
+        readonly StackPanel dashboard=new StackPanel(), usagePage=new StackPanel(), healthPage=new StackPanel(),
+            logPage=new StackPanel(), topology=new StackPanel(), profile=new StackPanel();
+        readonly TextBlock opsNotice=LabelText("",13);
+        readonly TextBlock health=LabelText("No checks yet",15);
+        readonly DatePicker since=new DatePicker{SelectedDate=DateTime.Today};
+        readonly DatePicker until=new DatePicker{SelectedDate=DateTime.Today};
+        readonly ComboBox period=new ComboBox{MinWidth=135,Margin=new Thickness(4)};
+        readonly DataGrid usageGrid=Table(290);
+        readonly DataGrid inventory=Table(305);
+        readonly TextBox searchDevices=new TextBox{MinWidth=210,Padding=new Thickness(7),Margin=new Thickness(4)};
+        readonly StackPanel chartPanel=new StackPanel();
+        readonly TextBlock usageTotal=LabelText("",16);
+        readonly ListBox logView=new ListBox{Height=360};
+        readonly DispatcherTimer healthTimer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(1)};
+        TabItem profileTab;
+        DateTime lastSync;
+        bool checking;
+        string healthSummary="Run a check in Network health";
+        string lastHealth;
+        static string KeyOf(DevicePresenceRecord d){return NetworkAnalytics.GetDeviceIdentityKey(d.MacAddress,d.IpAddress);}
+        string Display(DevicePresenceRecord d)
+        {
+            string[] a;
+            return labels.TryGetValue(KeyOf(d),out a) && a[0].Length>0?a[0]:d.DeviceName;
+        }
+        static TextBlock LabelText(string text,int size=14,Brush brush=null)
+        {
+            return new TextBlock{Text=text,FontSize=size,Foreground=brush??Ink,TextWrapping=TextWrapping.Wrap,
+                Margin=new Thickness(5,5,5,7),FontWeight=size>=16?FontWeights.SemiBold:FontWeights.Normal};
+        }
+        static DataGrid Table(int height)
+        {
+            return new DataGrid{Height=height,IsReadOnly=true,AutoGenerateColumns=true,CanUserAddRows=false,
+                Background=Brushes.White,BorderThickness=new Thickness(0),RowHeight=31,ColumnHeaderHeight=34,
+                AlternatingRowBackground=Brushes.AliceBlue,HorizontalGridLinesBrush=Brushes.WhiteSmoke};
+        }
+        static WrapPanel Row(params UIElement[] elements)
+        {
+            var p=new WrapPanel{Margin=new Thickness(0,4,0,6)};
+            foreach(var child in elements)p.Children.Add(child);
+            return p;
+        }
+        static Button ActionButton(string text,Action action)
+        {
+            var button=new Button{Content=text,Background=Blue,Foreground=Brushes.White,BorderThickness=new Thickness(0)};
+            button.Click+=(s,e)=>{try{action();}catch(Exception ex){MessageBox.Show(ex.Message,"NetWatch");}};
+            return button;
+        }
+        static Border Card(string title,string value,Brush color)
+        {
+            var p=new StackPanel();
+            p.Children.Add(LabelText(title,12,Brushes.SlateGray));
+            p.Children.Add(LabelText(value,21,color));
+            return new Border{Child=p,Background=Brushes.White,Padding=new Thickness(10),CornerRadius=new CornerRadius(9),
+                Margin=new Thickness(4),BorderThickness=new Thickness(0,0,0,3),BorderBrush=color};
+        }
+        TabItem Page(string title,StackPanel p)
+        {
+            p.Margin=new Thickness(16);
+            var item=new TabItem{Header=title,Content=new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
+            WorkspaceTabs.Items.Add(item);
+            return item;
+        }
+        void InitializeOperations()
+        {
+            Title="NetWatch 0.6.0  •  Network operations";
+            try
+            {
+                Directory.CreateDirectory(OpsDir);
+                foreach(string line in Lines("profiles.tsv"))
+                {
+                    var f=line.Split('\t');
+                    if(f.Length==5)labels[f[0]]=f.Skip(1).ToArray();
+                }
+                journal.AddRange(Lines("activity.log").Take(1000));
+                foreach(var item in Lines("usage.dat").Select(Usage.Read).Where(x=>x!=null)) AddUsage(item);
+            }
+            catch(Exception ex){opsNotice.Text=ex.Message;}
+            foreach(var d in _devicePresence.Items)states[KeyOf(d)]=d.Status;
+            var home=Page("Dashboard",dashboard);
+            WorkspaceTabs.Items.Remove(home);
+            WorkspaceTabs.Items.Insert(0,home);
+            WorkspaceTabs.SelectedItem=home;
+            profileTab=Page("Device profile",profile);
+            profile.Children.Add(LabelText("Double-click a device in Dashboard or Huawei Router to open its profile.",16));
+            Page("Data usage",usagePage);
+            Page("Network health",healthPage);
+            Page("Topology",topology);
+            Page("Alerts & reports",logPage);
+            inventory.MouseDoubleClick+=(s,e)=>{
+                var row=inventory.SelectedItem as InventoryRow;
+                if(row!=null)OpenProfile(row.Record);
+            };
+            inventory.AutoGeneratingColumn+=(s,e)=>{if(e.PropertyName=="Record")e.Cancel=true;};
+            RouterDevicesGrid.MouseDoubleClick+=(s,e)=>OpenProfile(RouterDevicesGrid.SelectedItem as DevicePresenceRecord);
+            searchDevices.TextChanged+=(s,e)=>FillInventory();
+            dashboard.Children.Add(LabelText("Network overview",25));
+            dashboard.Children.Add(opsNotice);
+            dashboard.Children.Add(chartPanel);
+            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,ActionButton("Open profile",()=>{
+                var row=inventory.SelectedItem as InventoryRow;
+                if(row!=null)OpenProfile(row.Record);else opsNotice.Text="Select a device first.";
+            }),ActionButton("Huawei Router",()=>Navigate("Huawei Router"))));
+            dashboard.Children.Add(inventory);
+            usagePage.Children.Add(LabelText("Data usage",25));
+            usagePage.Children.Add(LabelText("Estimates from consecutive router rates during automatic refresh. Gaps, offline devices and missing rates are excluded. Coverage is observed device time. No ISP billing totals."));
+            foreach(var label in new[]{"Today","Last 7 days","This month","Last 30 days","Custom"})period.Items.Add(label);
+            period.SelectedIndex=0;
+            usagePage.Children.Add(Row(period,since,until,ActionButton("Apply",RefreshUsage),ActionButton("Export CSV",ExportUsage)));
+            period.SelectionChanged+=(s,e)=>{
+                int i=period.SelectedIndex;
+                if(i==4)return;
+                since.SelectedDate=i==2?new DateTime(DateTime.Today.Year,DateTime.Today.Month,1):DateTime.Today.AddDays(i==1?-6:i==3?-29:0);
+                until.SelectedDate=DateTime.Today;
+                RefreshUsage();
+            };
+            usagePage.Children.Add(usageTotal);
+            usagePage.Children.Add(usageGrid);
+            logPage.Children.Add(LabelText("Activity & reports",25));
+            logPage.Children.Add(LabelText("Last 1,000 local events. Changes are recorded after successful router syncs."));
+            logPage.Children.Add(Row(ActionButton("Export events",()=>Export("events",new[]{new[]{"Event"}}.Concat(journal.Select(x=>new[]{x})))),
+                ActionButton("Inventory CSV",ExportInventory),ActionButton("Print / PDF",PrintReport)));
+            logPage.Children.Add(logView);
+            InitHealth();
+            RefreshOperations();
+            Closed+=(s,e)=>healthTimer.Stop();
+        }
+        void Navigate(string title)
+        {
+            foreach(TabItem item in WorkspaceTabs.Items)if(Convert.ToString(item.Header)==title)WorkspaceTabs.SelectedItem=item;
+        }
+        static IEnumerable<string> Lines(string name)
+        {
+            var path=Path.Combine(OpsDir,name);
+            return File.Exists(path)?File.ReadLines(path):Enumerable.Empty<string>();
+        }
+        void SaveLines(string name,IEnumerable<string> lines)
+        {
+            try{
+                string path=Path.Combine(OpsDir,name),temp=path+"."+Guid.NewGuid()+".tmp";
+                File.WriteAllLines(temp,lines);
+                if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+            }catch(Exception ex){opsNotice.Text="Could not save "+name+" • "+ex.Message;}
+        }
+        static string Clean(string s){return (s??"").Replace('\t',' ').Replace('\r',' ').Replace('\n',' ').Trim();}
+        void Note(string message)
+        {
+            journal.Insert(0,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+"   "+Clean(message));
+            if(journal.Count>1000)journal.RemoveAt(1000);
+            logView.ItemsSource=journal.ToArray();
+            SaveLines("activity.log",journal);
+        }
+        void AddUsage(Usage v)
+        {
+            string key=v.Identity+"|"+v.Hour.Ticks;
+            Usage old;
+            if(!totals.TryGetValue(key,out old))totals[key]=v;
+            else{old.Down+=v.Down;old.Up+=v.Up;old.Seconds+=v.Seconds;}
+        }
+        class Rate { public long? Down,Up; }
+        Dictionary<string,Rate> previousRates=new Dictionary<string,Rate>();
+        void OperationsSnapshot()
+        {
+            var now=DateTime.Now;
+            var current=new Dictionary<string,Rate>();
+            bool auto=RouterAutoRefreshCheckBox.IsChecked==true;
+            int gap=(int)_routerAutoRefreshTimer.Interval.TotalSeconds+8;
+            foreach(var d in _devicePresence.Items)
+            {
+                string id=KeyOf(d),old;
+                if(!states.TryGetValue(id,out old))Note("New device • "+Display(d)+" • "+d.MacAddress+" • "+d.Status);
+                else if(old!=d.Status && old!="Not checked")Note(Display(d)+" • "+d.MacAddress+" • "+old+" → "+d.Status);
+                states[id]=d.Status;
+                d.LanCheck="Unchecked";
+                if(d.Status!="Online" || !d.TrafficReceiveRateBytesPerSecond.HasValue || !d.TrafficSendRateBytesPerSecond.HasValue)continue;
+                Rate before;
+                var rate=new Rate{Down=d.TrafficReceiveRateBytesPerSecond,Up=d.TrafficSendRateBytesPerSecond};
+                current[id]=rate;
+                if(auto && previousRates.TryGetValue(id,out before))
+                    foreach(var v in Usage.Between(id,lastSync,now,before.Down,before.Up,rate.Down,rate.Up,gap))AddUsage(v);
+            }
+            previousRates=auto?current:new Dictionary<string,Rate>();
+            lastSync=now;
+            if(auto)SaveLines("usage.dat",totals.Values.Select(v=>v.Serialize()));
+            graph.Enqueue(current.Count==0?null:new[]{current.Values.Sum(r=>(double)r.Down.Value),current.Values.Sum(r=>(double)r.Up.Value)});
+            if(graph.Count>60)graph.Dequeue();
+            RefreshOperations();
+        }
+        static string Speed(double value){return (value*8/1000000).ToString("N2")+" Mbps";}
+        static string Bytes(double value){return value>=1e9?(value/1e9).ToString("N3")+" GB":(value/1e6).ToString("N2")+" MB";}
+        static FrameworkElement Chart(IEnumerable<double[]> samples)
+        {
+            var canvas=new Canvas{Width=800,Height=110,Background=Ink};
+            var data=samples.ToList();
+            double max=Math.Max(1,data.Where(a=>a!=null).SelectMany(a=>a).DefaultIfEmpty().Max());
+            for(int i=1;i<=3;i++)canvas.Children.Add(new System.Windows.Shapes.Line{X1=0,X2=800,Y1=i*27,Y2=i*27,Stroke=Brushes.SlateGray,Opacity=.28});
+            for(int c=0;c<2;c++)
+            {
+                Point? last=null;
+                for(int i=0;i<data.Count;i++)
+                {
+                    if(data[i]==null){last=null;continue;}
+                    var point=new Point(6+788.0*i/Math.Max(1,data.Count-1),101-data[i][c]*90/max);
+                    var start=last??new Point(point.X-1,point.Y);
+                    canvas.Children.Add(new System.Windows.Shapes.Line{X1=start.X,Y1=start.Y,X2=point.X,Y2=point.Y,Stroke=c==0?Brushes.Turquoise:Brushes.CornflowerBlue,StrokeThickness=2.8});
+                    last=point;
+                }
+            }
+            return new Viewbox{Child=canvas,Stretch=Stretch.Fill,Height=110,Margin=new Thickness(4)};
+        }
+        class InventoryRow
+        {
+            public DevicePresenceRecord Record{get;set;}
+            public string Device{get;set;} public string Router{get;set;} public string LAN{get;set;}
+            public string IP{get;set;} public string MAC{get;set;} public string Group{get;set;}
+            public string Link{get;set;} public string LastSeen{get;set;}
+        }
+        void FillInventory()
+        {
+            string q=searchDevices.Text.Trim();
+            inventory.ItemsSource=_devicePresence.Items.Select(d=>new InventoryRow{Record=d,Device=Display(d),Router=d.Status,LAN=d.LanCheck,
+                IP=d.IpAddress,MAC=d.MacAddress,Group=Metadata(d)[1],Link=d.PortType,LastSeen=d.LastSeenText})
+                .Where(r=>String.Join(" ",r.Device,r.IP,r.MAC,r.Group,r.Router,r.Record.DeviceName).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0)
+                .OrderByDescending(r=>r.Router=="Online").ThenBy(r=>r.Device).ToList();
+        }
+        void RefreshOperations()
+        {
+            FillInventory();
+            chartPanel.Children.Clear();
+            var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=4};
+            var latest=graph.LastOrDefault();
+            cards.Children.Add(Card("ONLINE",_devicePresence.OnlineCount.ToString(),Teal));
+            cards.Children.Add(Card("OFFLINE",_devicePresence.OfflineCount.ToString(),Brushes.IndianRed));
+            cards.Children.Add(Card("↓  DOWNLOAD",latest==null?"—":Speed(latest[0]),Teal));
+            cards.Children.Add(Card("↑  UPLOAD",latest==null?"—":Speed(latest[1]),Blue));
+            chartPanel.Children.Add(cards);
+            chartPanel.Children.Add(LabelText(lastSync==default(DateTime)?"Connect in Huawei Router to load current devices. Saved entries are unchecked.":
+                "Snapshot "+lastSync.ToString("g")+"   •   Other states "+_devicePresence.OtherCount+"   •   Rates from reporting devices only",13));
+            if(graph.Any(x=>x!=null))chartPanel.Children.Add(Chart(graph));
+            chartPanel.Children.Add(LabelText(healthSummary,13,Teal));
+            if(journal.Count>0)chartPanel.Children.Add(LabelText(journal[0],12));
+            logView.ItemsSource=journal.ToArray();
+            topology.Children.Clear();
+            topology.Children.Add(LabelText("Router connections",25));
+            topology.Children.Add(LabelText("Logical groups by reported medium • physical hops unknown"));
+            topology.Children.Add(Card("GATEWAY",RouterHostBox.Text,Blue));
+            foreach(var g in _devicePresence.Items.Where(d=>d.Status=="Online").GroupBy(d=>d.PortType))
+            {
+                topology.Children.Add(LabelText("↳   "+(String.IsNullOrWhiteSpace(g.Key)?"Unspecified":g.Key)+"   /   "+g.Count(),16));
+                topology.Children.Add(Row(g.Select(d=>(UIElement)ActionButton(Display(d)+"   "+d.IpAddress,()=>OpenProfile(d))).ToArray()));
+            }
+            RefreshUsage();
+        }
+        class UsageRow
+        {
+            public string Device{get;set;} public string Identity{get;set;}
+            public string Download{get;set;} public string Upload{get;set;}
+            public string Total{get;set;} public string Coverage{get;set;}
+        }
+        List<UsageRow> usageRows=new List<UsageRow>();
+        void RefreshUsage()
+        {
+            usageRows.Clear();
+            usageGrid.ItemsSource=null;
+            if(!since.SelectedDate.HasValue || !until.SelectedDate.HasValue || since.SelectedDate>until.SelectedDate)
+            {usageTotal.Text="Choose a valid date range.";return;}
+            var rows=totals.Values.Where(v=>v.Hour.Date>=since.SelectedDate.Value && v.Hour.Date<=until.SelectedDate.Value).ToList();
+            foreach(var g in rows.GroupBy(x=>x.Identity).OrderByDescending(g=>g.Sum(x=>x.Down+x.Up)))
+            {
+                var d=_devicePresence.Items.FirstOrDefault(x=>KeyOf(x)==g.Key);
+                usageRows.Add(new UsageRow{Device=d==null?"Historical device":Display(d),Identity=g.Key,
+                    Download=Bytes(g.Sum(x=>x.Down)),Upload=Bytes(g.Sum(x=>x.Up)),Total=Bytes(g.Sum(x=>x.Down+x.Up)),
+                    Coverage=TimeSpan.FromSeconds(g.Sum(x=>x.Seconds)).ToString(@"d\.hh\:mm\:ss")});
+            }
+            usageGrid.ItemsSource=usageRows;
+            usageTotal.Text=rows.Count==0?"No measured intervals. Enable router auto-refresh and wait for two valid samples.":
+                "Estimated total   "+Bytes(rows.Sum(x=>x.Down+x.Up))+"     /     "+usageRows.Count+" devices";
+        }
+        string[] Metadata(DevicePresenceRecord d)
+        {
+            string[] result;
+            return labels.TryGetValue(KeyOf(d),out result)?result:new[]{"","","",""};
+        }
+        void OpenProfile(DevicePresenceRecord d)
+        {
+            if(d==null)return;
+            WorkspaceTabs.SelectedItem=profileTab;
+            string id=KeyOf(d);
+            profile.Children.Clear();
+            profile.Children.Add(LabelText(Display(d),25));
+            profile.Children.Add(LabelText(d.IpAddress+"     •     "+d.MacAddress+"     •     "+d.PortType+"     •     "+d.DeviceTypeDisplay));
+            profile.Children.Add(LabelText("Router  "+d.Status+"     /     Last seen  "+d.LastSeenText+"     /     Duration  "+d.ConnectionDuration));
+            var probe=LabelText("LAN  "+d.LanCheck+"     /     Device internet  Unknown");
+            profile.Children.Add(probe);
+            var probeButton=new Button{Content="Check LAN response",IsEnabled=d.Status=="Online"};
+            probeButton.Click+=async(s,e)=>{
+                var ip=d.IpAddress;
+                var sync=lastSync;
+                if(!PrivateIp(ip)){probe.Text="Requires a current private IPv4 address.";return;}
+                probeButton.IsEnabled=false;
+                string response=await Task.Run(()=>PingOne(ip));
+                if(lastSync==sync && d.IpAddress==ip)
+                {
+                    d.LanCheck=response;
+                    RouterDevicesGrid.Items.Refresh();FillInventory();
+                    probe.Text="LAN  "+response+"     /     Device internet  Unknown";
+                }
+                else probe.Text="Router data changed. Reopen this profile.";
+                probeButton.IsEnabled=true;
+            };
+            profile.Children.Add(Row(probeButton,ActionButton("Refresh profile",()=>OpenProfile(d)),ActionButton("Open router admin",()=>{
+                var host=RouterHostBox.Text.Trim();
+                if(!PrivateIp(host))throw new InvalidOperationException("Choose a private IPv4 router address.");
+                if(MessageBox.Show("Open "+host+" in your browser? Review access rules there for "+d.MacAddress+". NetWatch cannot apply or verify them.","Router administration",MessageBoxButton.OKCancel)==MessageBoxResult.OK)
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo((HuaweiUseHttpsCheckBox.IsChecked==true?"https://":"http://")+IPAddress.Parse(host)+"/"){UseShellExecute=true});
+            })));
+            if(!id.StartsWith("MAC:")){profile.Children.Add(LabelText("No stable MAC identity. History and annotations are unavailable."));return;}
+            var fields=Metadata(d).Select(v=>new TextBox{Text=v,Width=160,Padding=new Thickness(6),Margin=new Thickness(3),MaxLength=200}).ToArray();
+            var editors=new WrapPanel();
+            string[] names={"Alias","Group","Vendor","Notes"};
+            for(int i=0;i<4;i++){var p=new StackPanel();p.Children.Add(LabelText(names[i],12));p.Children.Add(fields[i]);editors.Children.Add(p);}
+            editors.Children.Add(ActionButton("Save",()=>{
+                labels[id]=fields.Select(x=>Clean(x.Text)).ToArray();
+                SaveLines("profiles.tsv",labels.Select(x=>x.Key+"\t"+String.Join("\t",x.Value)));
+                RefreshOperations();OpenProfile(d);
+            }));
+            profile.Children.Add(editors);
+            var samples=_trafficSamples.Where(x=>NetworkAnalytics.GetDeviceIdentityKey(x.MacAddress,x.DeviceIp)==id).Take(60).Reverse().ToList();
+            profile.Children.Add(LabelText("Rate samples   /   ↓ "+d.DownloadRateText+"     ↑ "+d.UploadRateText,16));
+            if(samples.Count>0)profile.Children.Add(Chart(samples.Select(x=>new[]{(double)x.DownloadBytesPerSecond,(double)x.UploadBytesPerSecond})));
+            var byHour=totals.Values.Where(x=>x.Identity==id).OrderByDescending(x=>x.Hour).ToList();
+            if(byHour.Count>0){
+                profile.Children.Add(LabelText("Estimated hourly usage",16));
+                var hours=Table(140);
+                hours.ItemsSource=byHour.Select(x=>new{Hour=x.Hour.ToString("g"),Download=Bytes(x.Down),Upload=Bytes(x.Up),Seconds=(int)x.Seconds}).ToList();
+                profile.Children.Add(hours);
+            }
+            profile.Children.Add(LabelText("Observed DNS requests   /   latest 100",16));
+            var domains=Table(170);
+            domains.ItemsSource=_events.Where(x=>NetworkAnalytics.GetDeviceIdentityKey(x)==id).Take(100).Select(x=>new{x.TimeText,x.Domain,x.RecordType,x.DeviceIp}).ToList();
+            profile.Children.Add(domains);
+            profile.Children.Add(LabelText("Connection events",16));
+            foreach(string line in journal.Where(x=>!String.IsNullOrEmpty(d.MacAddress)&&x.Contains(d.MacAddress)).Take(20))profile.Children.Add(LabelText(line,12));
+        }
+        static bool PrivateIp(string host)
+        {
+            IPAddress ip;
+            if(!IPAddress.TryParse(host,out ip))return false;
+            var b=ip.GetAddressBytes();
+            return b.Length==4 && (b[0]==10 || b[0]==192&&b[1]==168 || b[0]==172&&b[1]>=16&&b[1]<=31);
+        }
+        static string PingOne(string host)
+        {
+            try{using(var ping=new Ping()){
+                var r=ping.Send(host,900);
+                return r.Status==IPStatus.Success?"Reply "+r.RoundtripTime+" ms":"No reply";
+            }}catch{return "Unavailable";}
+        }
+        void InitHealth()
+        {
+            healthPage.Children.Add(LabelText("Network health",25));
+            healthPage.Children.Add(LabelText("Checks run from this PC. Tests the local gateway, DNS for example.com and ICMP to 1.1.1.1. A missing reply may indicate filtering."));
+            var repeat=new CheckBox{Content="Repeat every minute",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8)};
+            repeat.Checked+=(s,e)=>{healthTimer.Start();RunChecks();};
+            repeat.Unchecked+=(s,e)=>healthTimer.Stop();
+            healthTimer.Tick+=(s,e)=>RunChecks();
+            healthPage.Children.Add(Row(ActionButton("Check now",RunChecks),repeat));
+            healthPage.Children.Add(health);
+            healthPage.Children.Add(LabelText("DNS lookup",16));
+            var name=new TextBox{Text="example.com",Width=230,Padding=new Thickness(7)};
+            var lookup=new Button{Content="Resolve"};
+            var answer=LabelText("");
+            lookup.Click+=async(s,e)=>{
+                lookup.IsEnabled=false;
+                try{answer.Text=String.Join(", ",(await Dns.GetHostAddressesAsync(name.Text.Trim())).Select(x=>x.ToString()));}
+                catch(Exception ex){answer.Text=ex.Message;}
+                finally{lookup.IsEnabled=true;}
+            };
+            healthPage.Children.Add(Row(name,lookup));healthPage.Children.Add(answer);
+            var trace=new Button{Content="Trace route to 1.1.1.1"};
+            var route=LabelText("");
+            trace.Click+=async(s,e)=>{
+                trace.IsEnabled=false;route.Text="";
+                try{using(var ping=new Ping()){
+                    for(int ttl=1;ttl<=24 && IsVisible;ttl++){
+                        var hop=await ping.SendPingAsync(IPAddress.Parse("1.1.1.1"),800,new byte[16],new PingOptions(ttl,false));
+                        route.Text+=ttl+"     "+(hop.Status==IPStatus.TimedOut?"*":Convert.ToString(hop.Address))+"     "+hop.Status+Environment.NewLine;
+                        if(hop.Status==IPStatus.Success)break;
+                    }
+                }}catch(Exception ex){route.Text+=ex.Message;}finally{trace.IsEnabled=true;}
+            };
+            healthPage.Children.Add(trace);healthPage.Children.Add(route);
+        }
+        async void RunChecks()
+        {
+            if(checking)return;
+            checking=true;health.Text="Checking…";
+            try{
+                var result=await Task.Run(()=>{
+                    string gateway=GetDefaultGatewayIPv4();
+                    string local=PrivateIp(gateway)?PingOne(gateway):"Unavailable";
+                    bool dns=false;
+                    try{dns=Dns.GetHostAddresses("example.com").Length>0;}catch{}
+                    var responses=Enumerable.Range(0,4).Select(i=>PingOne("1.1.1.1")).ToList();
+                    int lost=responses.Count(r=>!r.StartsWith("Reply"));
+                    return new[]{ "Gateway "+gateway+"  "+local+"     •     DNS "+(dns?"resolved":"failed")+"     •     ICMP nonresponse "+lost*25+"% (4 probes)",
+                        String.Join("    /    ",responses),local.StartsWith("Reply")+" "+dns+" "+lost};
+                });
+                healthSummary=DateTime.Now.ToString("HH:mm:ss")+"   "+result[0];
+                health.Text=healthSummary+Environment.NewLine+result[1];
+                if(lastHealth!=result[2])Note(healthSummary);
+                lastHealth=result[2];RefreshOperations();
+            }catch(Exception ex){health.Text=ex.Message;}finally{checking=false;}
+        }
+        static string QuoteField(string x)
+        {
+            var s=Clean(x);
+            if(s.Length>0 && "=+-@".Contains(s[0]))s="'"+s;
+            return "\""+s.Replace("\"","\"\"")+"\"";
+        }
+        static void Export(string name,IEnumerable<string[]> rows)
+        {
+            var dialog=new SaveFileDialog{FileName="NetWatch-"+name+".csv",Filter="CSV|*.csv"};
+            if(dialog.ShowDialog()==true)File.WriteAllLines(dialog.FileName,rows.Select(r=>String.Join(",",r.Select(QuoteField))),new UTF8Encoding(true));
+        }
+        void ExportUsage()
+        {
+            RefreshUsage();
+            Export("usage",new[]{new[]{"From","Through","Device","Identity","Estimated download","Estimated upload","Total","Observed d.hh:mm:ss"}}
+                .Concat(usageRows.Select(r=>new[]{since.Text,until.Text,r.Device,r.Identity,r.Download,r.Upload,r.Total,r.Coverage})));
+        }
+        void ExportInventory()
+        {
+            Export("inventory",new[]{new[]{"Device","IP","MAC","Router","LAN","Link","Last seen","Group","Vendor","Notes"}}
+                .Concat(_devicePresence.Items.Select(d=>new[]{Display(d),d.IpAddress,d.MacAddress,d.Status,d.LanCheck,d.PortType,d.LastSeenText,Metadata(d)[1],Metadata(d)[2],Metadata(d)[3]})));
+        }
+        void PrintReport()
+        {
+            var dialog=new PrintDialog();
+            if(dialog.ShowDialog()!=true)return;
+            var doc=new System.Windows.Documents.FlowDocument{ColumnWidth=Double.PositiveInfinity,FontSize=12,PagePadding=new Thickness(42)};
+            Action<string> line=value=>doc.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run(value)));
+            line("NetWatch    /    "+DateTime.Now.ToString("g"));
+            line(healthSummary);
+            foreach(var d in _devicePresence.Items)line(Display(d)+"    "+d.IpAddress+"    "+d.MacAddress+"    "+d.Status+"    "+d.LastSeenText);
+            RefreshUsage();
+            line("Estimated usage    "+since.Text+" – "+until.Text);
+            foreach(var row in usageRows)line(row.Device+"    "+row.Identity+"    "+row.Total+"    "+row.Coverage);
+            var pages=((System.Windows.Documents.IDocumentPaginatorSource)doc).DocumentPaginator;
+            pages.PageSize=new Size(dialog.PrintableAreaWidth,dialog.PrintableAreaHeight);
+            dialog.PrintDocument(pages,"NetWatch network report");
+        }
+    }
+}
