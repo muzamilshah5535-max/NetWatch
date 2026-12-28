@@ -49,3 +49,6 @@ $view=Join-Path $src 'MainWindow.xaml'
 [IO.File]::WriteAllText($view,[IO.File]::ReadAllText($view).Replace('0.5.15','0.6.0'))
 [xml]$xml=[IO.File]::ReadAllText($view)
 Copy-Item (Join-Path $PSScriptRoot 'Operations.md') (Join-Path $env:SOURCE_DIR 'README.md') -Force
+Replace-Required 'MainWindow.xaml' '<ComboBoxItem Content="Last 7 days"/>' '<ComboBoxItem Content="Last 7 days"/><ComboBoxItem Content="Saved dates" ToolTip="Load a range in DNS history first"/>'
+Replace-Required 'MainWindow.xaml.cs' '_events, GetSelectedDomainKey(),' 'DomainSource(), GetSelectedDomainKey(),'
+Replace-Required 'MainWindow.xaml.cs' 'foreach (DomainEvent item in filtered.Take(2000))' 'foreach (DomainEvent item in filtered)'
