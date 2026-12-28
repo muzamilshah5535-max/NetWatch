@@ -13,40 +13,59 @@ Replace-Required 'NetWatch.csproj' '</Project>' '<ItemGroup><Reference Include="
 Replace-Required 'MainWindow.xaml.cs' 'InitializeComponent();' 'InitializeComponent(); Loaded += (sender,args) => InitializeOperations();'
 Replace-Required 'MainWindow.xaml.cs' 'RecordTrafficSnapshot(found);' 'RecordTrafficSnapshot(found); OperationsSnapshot();'
 Replace-Required 'MainWindow.xaml.cs' '_routerAutoRefreshTimer.Stop();' '_routerAutoRefreshTimer.Stop(); previousRates.Clear();'
-Replace-Required 'Properties\AssemblyInfo.cs' '0.5.15.0' '0.6.1.0'
+Replace-Required 'Properties\AssemblyInfo.cs' '0.5.15.0' '0.6.2.0'
 $tabs=@'
-<TabControl x:Name="WorkspaceTabs" Grid.Row="1" TabStripPlacement="Left" Background="#F2F6FC" BorderThickness="0" Margin="6">
+<TabControl x:Name="WorkspaceTabs" Grid.Row="1" TabStripPlacement="Left" Background="#F2F6FC" BorderThickness="0" Margin="0">
+    <TabControl.Template>
+      <ControlTemplate TargetType="TabControl">
+        <Grid Background="{TemplateBinding Background}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="204"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Background="#101827" Padding="9,10">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+              <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+            </ScrollViewer>
+          </Border>
+          <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Column="1" ContentSource="SelectedContent" Margin="6,0"/>
+        </Grid>
+      </ControlTemplate>
+    </TabControl.Template>
     <TabControl.ItemContainerStyle>
-        <Style TargetType="TabItem">
-            <Setter Property="Foreground" Value="#475569"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TabItem">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="13,9" Width="176" Margin="3,1">
-                            <ContentPresenter ContentSource="Header"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="Background" Value="#F2F6FC"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#DCE8FA"/></Trigger>
+      <Style TargetType="TabItem">
+        <Setter Property="Foreground" Value="#C1CEDE"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="TabItem">
+              <Border x:Name="Tile" Background="Transparent" CornerRadius="7" Margin="0,1" Padding="0,9">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="4"/><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Border x:Name="Bar" CornerRadius="2" Height="18"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Uid,RelativeSource={RelativeSource TemplatedParent}}" FontFamily="Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="2" Text="{Binding Header,RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,5,0"/>
+                </Grid>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#1B2B43"/></Trigger>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#10243B"/>
-                    <Setter Property="Foreground" Value="#F4CD79"/>
+                  <Setter TargetName="Tile" Property="Background" Value="#26364D"/>
+                  <Setter TargetName="Bar" Property="Background" Value="#F4CD79"/>
+                  <Setter Property="Foreground" Value="#F4CD79"/>
+                  <Setter Property="FontWeight" Value="SemiBold"/>
                 </Trigger>
-            </Style.Triggers>
-        </Style>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bar" Property="Background" Value="White"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
     </TabControl.ItemContainerStyle>
 '@
 Replace-Required 'MainWindow.xaml' '<TabControl Grid.Row="1" Margin="18">' $tabs
 Replace-Required 'MainWindow.xaml' 'Header="Overview"' 'Header="DNS monitor"'
-Replace-Required 'MainWindow.xaml' 'Home network visibility' 'Network operations   /   0.6.1'
+Replace-Required 'MainWindow.xaml' 'Home network visibility' 'Network operations   /   0.6.2'
 Replace-Required 'MainWindow.xaml' 'Header="Device status" Binding="{Binding Status}" Width="105"/>' 'Header="Router status" Binding="{Binding Status}" Width="105"/><DataGridTextColumn Header="LAN" Binding="{Binding LanCheck}" Width="110"/><DataGridTextColumn Header="Internet" Binding="{Binding InternetCheck}" Width="90"/>'
 $view=Join-Path $src 'MainWindow.xaml'
-[IO.File]::WriteAllText($view,[IO.File]::ReadAllText($view).Replace('0.5.15','0.6.1'))
+[IO.File]::WriteAllText($view,[IO.File]::ReadAllText($view).Replace('0.5.15','0.6.2'))
 [xml]$xml=[IO.File]::ReadAllText($view)
 Copy-Item (Join-Path $PSScriptRoot 'Operations.md') (Join-Path $env:SOURCE_DIR 'README.md') -Force
 Replace-Required 'MainWindow.xaml' '<ComboBoxItem Content="Last 7 days"/>' '<ComboBoxItem Content="Last 7 days"/><ComboBoxItem Content="Saved dates" ToolTip="Load a range in DNS history first"/>'
@@ -93,3 +112,8 @@ $actions=@'
 '@
 Replace-Required 'MainWindow.xaml' '<Ellipse x:Name="StatusDot"' $actions
 [xml]$localized=[IO.File]::ReadAllText($view)
+
+Replace-Required 'MainWindow.xaml' '<RowDefinition Height="30"/>' '<RowDefinition Height="0"/>'
+Replace-Required 'MainWindow.xaml' '<RowDefinition Height="76"/>' '<RowDefinition Height="68"/>'
+Replace-Required 'MainWindow.xaml' 'x:Name="HeaderStatus"' 'x:Name="HeaderStatus" MaxWidth="235" TextTrimming="CharacterEllipsis"'
+Replace-Required 'MainWindow.xaml' 'Text="Network operations   /   0.6.2"' 'Text="Network operations   /   0.6.2" Margin="48,0,0,0"'
