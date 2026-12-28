@@ -1,5 +1,5 @@
 #define MyAppName "NetWatch"
-#define MyAppVersion "0.5.15"
+#define MyAppVersion "0.6.0"
 #define MyAppPublisher "NetWatch"
 #define MyAppExeName "NetWatch.exe"
 
@@ -41,3 +41,4 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch NetWatch"; Flags: postin
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""NetWatch DNS UDP"""; Flags: runhidden waituntilterminated
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""NetWatch DNS TCP"""; Flags: runhidden waituntilterminated
+
