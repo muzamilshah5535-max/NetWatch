@@ -11,7 +11,8 @@ namespace NetWatch
 {
     public partial class MainWindow
     {
-        const string Strings=@"Inventory|آلات کی فہرست|قائمة الأجهزة|Inventario
+        const string Strings=@"Double-click a row for details|تفصیلات کے لیے دو بار کلک کریں|انقر مرتين لعرض التفاصيل|Doble clic para ver detalles
+Inventory|آلات کی فہرست|قائمة الأجهزة|Inventario
 Named devices|نام والے آلات|أجهزة مسماة|Con nombre
 With MAC|میک کے ساتھ|بعنوان MAC|Con MAC
 Local observations only. Connect a router to verify status and rates.|صرف مقامی ریکارڈ۔ حالت اور رفتار جاننے کے لیے راؤٹر جوڑیں۔|رصد محلي فقط. صل الموجّه للتحقق من الحالة والسرعة.|Solo datos locales. Conecta un router para verificar estado y velocidad.
@@ -185,6 +186,10 @@ Setup & limits|Review monitoring requirements before changing client DNS.|ڈی �
             }
             foreach(var input in new Control[]{RouterHostBox,UpstreamBox,RouterPasswordBox,RouterUsernameBox,DevicesGrid,RouterDevicesGrid,inventory,usageGrid})
                 input.FlowDirection=FlowDirection.LeftToRight;
+            searchDevices.Background=night?Paint(32,49,71):Brushes.White;
+            searchDevices.Foreground=night?Brushes.WhiteSmoke:Ink;
+            searchDevices.CaretBrush=searchDevices.Foreground;
+            searchDevices.BorderBrush=night?Paint(94,121,151):Paint(162,176,194);
             ThemeSwitch.Content=T(night?"Light":"Dark");
             HelpSwitch.ToolTip=T("Help");
             WorkspaceTabs.Background=night?Ink:Brushes.WhiteSmoke;
@@ -200,6 +205,11 @@ Setup & limits|Review monitoring requirements before changing client DNS.|ڈی �
         }
         void SetupWorkspace()
         {
+            var order=new[]{"Dashboard","Devices","Device profile","Routers","Topology","Network health","Traffic","Data usage","DNS monitor","Domains","DNS history","Alerts & reports","Setup & limits"};
+            var pages=WorkspaceTabs.Items.Cast<TabItem>().OrderBy(x=>Array.IndexOf(order,(string)x.Header)).ToList();
+            WorkspaceTabs.Items.Clear();
+            foreach(var page in pages)WorkspaceTabs.Items.Add(page);
+            WorkspaceTabs.SelectedIndex=0;
             var icons=new Dictionary<string,string>{
                 {"Dashboard","\uE80F"},{"Devices","\uE772"},{"Routers","\uE968"},{"Domains","\uE774"},
                 {"Traffic","\uE9D9"},{"Data usage","\uE9D2"},{"DNS monitor","\uE9D9"},{"DNS history","\uE81C"},
