@@ -13,7 +13,7 @@ Replace-Required 'NetWatch.csproj' '</Project>' '<ItemGroup><Reference Include="
 Replace-Required 'MainWindow.xaml.cs' 'InitializeComponent();' 'InitializeComponent(); Loaded += (sender,args) => InitializeOperations();'
 Replace-Required 'MainWindow.xaml.cs' 'RecordTrafficSnapshot(found);' 'RecordTrafficSnapshot(found); OperationsSnapshot();'
 Replace-Required 'MainWindow.xaml.cs' '_routerAutoRefreshTimer.Stop();' '_routerAutoRefreshTimer.Stop(); previousRates.Clear();'
-Replace-Required 'Properties\AssemblyInfo.cs' '0.5.15.0' '0.6.2.0'
+Replace-Required 'Properties\AssemblyInfo.cs' '0.5.15.0' '0.6.3.0'
 $tabs=@'
 <TabControl x:Name="WorkspaceTabs" Grid.Row="1" TabStripPlacement="Left" Background="#F2F6FC" BorderThickness="0" Margin="0">
     <TabControl.Template>
@@ -62,10 +62,10 @@ $tabs=@'
 '@
 Replace-Required 'MainWindow.xaml' '<TabControl Grid.Row="1" Margin="18">' $tabs
 Replace-Required 'MainWindow.xaml' 'Header="Overview"' 'Header="DNS monitor"'
-Replace-Required 'MainWindow.xaml' 'Home network visibility' 'Network operations   /   0.6.2'
+Replace-Required 'MainWindow.xaml' 'Home network visibility' 'Network operations   /   0.6.3'
 Replace-Required 'MainWindow.xaml' 'Header="Device status" Binding="{Binding Status}" Width="105"/>' 'Header="Router status" Binding="{Binding Status}" Width="105"/><DataGridTextColumn Header="LAN" Binding="{Binding LanCheck}" Width="110"/><DataGridTextColumn Header="Internet" Binding="{Binding InternetCheck}" Width="90"/>'
 $view=Join-Path $src 'MainWindow.xaml'
-[IO.File]::WriteAllText($view,[IO.File]::ReadAllText($view).Replace('0.5.15','0.6.2'))
+[IO.File]::WriteAllText($view,[IO.File]::ReadAllText($view).Replace('0.5.15','0.6.3'))
 [xml]$xml=[IO.File]::ReadAllText($view)
 Copy-Item (Join-Path $PSScriptRoot 'Operations.md') (Join-Path $env:SOURCE_DIR 'README.md') -Force
 Replace-Required 'MainWindow.xaml' '<ComboBoxItem Content="Last 7 days"/>' '<ComboBoxItem Content="Last 7 days"/><ComboBoxItem Content="Saved dates" ToolTip="Load a range in DNS history first"/>'
@@ -83,13 +83,7 @@ $routerModes=@'
 Replace-Required 'MainWindow.xaml' '<TextBlock Text="Read connected devices from your Huawei router" FontSize="22" FontWeight="SemiBold" Foreground="#172033"/>' $routerModes
 $brand=@'
 <StackPanel Orientation="Horizontal">
-  <Viewbox Width="36" Height="36" Margin="0,0,11,0">
-    <Canvas Width="40" Height="40">
-      <Path Stroke="#F0CA77" StrokeThickness="2" Data="M20,2 L36,11 36,29 20,38 4,29 4,11 Z M11,27 L11,13 29,27 29,13"/>
-      <Ellipse Canvas.Left="8" Canvas.Top="10" Width="6" Height="6" Fill="#F0CA77"/>
-      <Ellipse Canvas.Left="26" Canvas.Top="24" Width="6" Height="6" Fill="#F0CA77"/>
-    </Canvas>
-  </Viewbox>
+  <Image Width="44" Height="44" Source="Assets/NetWatch.ico" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,10,-10"/>
   <TextBlock Text="NetWatch" Foreground="White" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="25" FontWeight="SemiBold"/>
 </StackPanel>
 '@
@@ -116,4 +110,38 @@ Replace-Required 'MainWindow.xaml' '<Ellipse x:Name="StatusDot"' $actions
 Replace-Required 'MainWindow.xaml' '<RowDefinition Height="30"/>' '<RowDefinition Height="0"/>'
 Replace-Required 'MainWindow.xaml' '<RowDefinition Height="76"/>' '<RowDefinition Height="68"/>'
 Replace-Required 'MainWindow.xaml' 'x:Name="HeaderStatus"' 'x:Name="HeaderStatus" MaxWidth="235" TextTrimming="CharacterEllipsis"'
-Replace-Required 'MainWindow.xaml' 'Text="Network operations   /   0.6.2"' 'Text="Network operations   /   0.6.2" Margin="48,0,0,0"'
+Replace-Required 'MainWindow.xaml' 'Text="Network operations   /   0.6.3"' 'Text="Network operations   /   0.6.3" Margin="54,0,0,0"'
+
+$ico=[Convert]::FromBase64String([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'NetWatch.ico.b64')))
+[IO.File]::WriteAllBytes((Join-Path $src 'Assets\NetWatch.ico'),$ico)
+[IO.Directory]::CreateDirectory((Join-Path $env:SOURCE_DIR "installer")) | Out-Null
+[IO.File]::WriteAllBytes((Join-Path $env:SOURCE_DIR 'installer\NetWatch.ico'),$ico)
+$styles=@'
+<Window.Resources>
+    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="#DCE7F6"/>
+        <Setter Property="Foreground" Value="#143050"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Surface" CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.84"/></Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.68"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#F3B647"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.52"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</Window.Resources>
+<Grid>
+        <Grid.RowDefinitions>
+'@
+$raw=[IO.File]::ReadAllText($view)
+$raw=([regex]'<Grid>\s*<Grid.RowDefinitions>').Replace($raw,$styles,1)
+[IO.File]::WriteAllText($view,$raw)
