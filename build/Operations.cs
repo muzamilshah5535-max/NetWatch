@@ -90,6 +90,9 @@ namespace NetWatch
         }
         void InitializeOperations()
         {
+            if(profileTab!=null)return;
+            Width=Math.Min(1260,SystemParameters.WorkArea.Width);
+            Height=Math.Min(810,SystemParameters.WorkArea.Height);
             Title="NetWatch 0.6.0  •  Network operations";
             try
             {
@@ -148,6 +151,7 @@ namespace NetWatch
             logPage.Children.Add(Row(ActionButton("Export events",()=>Export("events",new[]{new[]{"Event"}}.Concat(journal.Select(x=>new[]{x})))),
                 ActionButton("Inventory CSV",ExportInventory),ActionButton("Print / PDF",PrintReport)));
             logPage.Children.Add(logView);
+            InitPrivacy();
             InitHealth();
             RefreshOperations();
             Closed+=(s,e)=>healthTimer.Stop();
@@ -186,6 +190,7 @@ namespace NetWatch
         }
         class Rate { public long? Down,Up; }
         Dictionary<string,Rate> previousRates=new Dictionary<string,Rate>();
+        HashSet<string> conflicts=new HashSet<string>();
         void OperationsSnapshot()
         {
             var now=DateTime.Now;
@@ -208,6 +213,10 @@ namespace NetWatch
             }
             previousRates=auto?current:new Dictionary<string,Rate>();
             lastSync=now;
+            foreach(var group in _devicePresence.Items.Where(d=>d.Status=="Online" && !String.IsNullOrWhiteSpace(d.IpAddress)).GroupBy(d=>d.IpAddress))
+                if(group.Select(d=>d.MacAddress).Distinct().Count()>1 && !conflicts.Contains(group.Key))Note("Possible IP conflict • "+group.Key);
+            conflicts=new HashSet<string>(_devicePresence.Items.Where(d=>d.Status=="Online").GroupBy(d=>d.IpAddress)
+                .Where(g=>g.Select(d=>d.MacAddress).Distinct().Count()>1).Select(g=>g.Key));
             if(auto)SaveLines("usage.dat",totals.Values.Select(v=>v.Serialize()));
             graph.Enqueue(current.Count==0?null:new[]{current.Values.Sum(r=>(double)r.Down.Value),current.Values.Sum(r=>(double)r.Up.Value)});
             if(graph.Count>60)graph.Dequeue();
@@ -265,6 +274,15 @@ namespace NetWatch
                 "Snapshot "+lastSync.ToString("g")+"   •   Other states "+_devicePresence.OtherCount+"   •   Rates from reporting devices only",13));
             if(graph.Any(x=>x!=null))chartPanel.Children.Add(Chart(graph));
             chartPanel.Children.Add(LabelText(healthSummary,13,Teal));
+            var today=totals.Values.Where(v=>v.Hour.Date==DateTime.Today).ToList();
+            if(today.Count>0)
+            {
+                var top=today.GroupBy(v=>v.Identity).OrderByDescending(g=>g.Sum(v=>v.Down+v.Up)).Take(3).Select(g=>{
+                    var device=_devicePresence.Items.FirstOrDefault(d=>KeyOf(d)==g.Key);
+                    return (device==null?g.Key:Display(device))+"  "+Bytes(g.Sum(v=>v.Down+v.Up));
+                });
+                chartPanel.Children.Add(LabelText("Today, estimated   "+Bytes(today.Sum(v=>v.Down+v.Up))+"     •     Top devices    "+String.Join("    /    ",top),13));
+            }
             if(journal.Count>0)chartPanel.Children.Add(LabelText(journal[0],12));
             logView.ItemsSource=journal.ToArray();
             topology.Children.Clear();
@@ -382,6 +400,48 @@ namespace NetWatch
                 var r=ping.Send(host,900);
                 return r.Status==IPStatus.Success?"Reply "+r.RoundtripTime+" ms":"No reply";
             }}catch{return "Unavailable";}
+        }
+        DatePicker dnsStart,dnsEnd;
+        void InitPrivacy()
+        {
+            var panel=new StackPanel();
+            Page("DNS history",panel);
+            panel.Children.Add(LabelText("Saved DNS history",25));
+            panel.Children.Add(LabelText("Select dates to load saved requests into Domains. Current device and search filters still apply. Live requests resume when you return to a standard time range."));
+            dnsStart=new DatePicker{SelectedDate=DateTime.Today.AddDays(-7)};
+            dnsEnd=new DatePicker{SelectedDate=DateTime.Today};
+            panel.Children.Add(Row(LabelText("From"),dnsStart,LabelText("Through"),dnsEnd,ActionButton("Load dates",()=>{
+                if(!dnsStart.SelectedDate.HasValue || !dnsEnd.SelectedDate.HasValue || dnsEnd.SelectedDate<dnsStart.SelectedDate)
+                    throw new InvalidOperationException("Choose a valid date range.");
+                savedRange=_store.LoadRecent(Int32.MaxValue).Where(x=>x.Timestamp.Date>=dnsStart.SelectedDate.Value &&
+                    x.Timestamp.Date<=dnsEnd.SelectedDate.Value).ToList();
+                DomainTimeFilter.SelectedIndex=5;
+                RefreshDomainAnalytics();Navigate("Domains");
+            })));
+            panel.Children.Add(LabelText("Local storage",18));
+            panel.Children.Add(LabelText("Stop the DNS monitor before deleting history. These actions permanently remove records from this computer only. Previously exported reports are unchanged."));
+            panel.Children.Add(Row(ActionButton("Remove older than 30 days",()=>PruneDns(30)),
+                ActionButton("Remove older than 7 days",()=>PruneDns(7)),ActionButton("Clear DNS history",()=>PruneDns(0))));
+        }
+        List<DomainEvent> savedRange=new List<DomainEvent>();
+        IEnumerable<DomainEvent> DomainSource()
+        {
+            if(DomainTimeFilter!=null && DomainTimeFilter.SelectedIndex==5)return savedRange;
+            return _events;
+        }
+        void PruneDns(int days)
+        {
+            if(_monitor.IsRunning)throw new InvalidOperationException("Stop the DNS monitor first.");
+            if(MessageBox.Show(days==0?"Delete all saved DNS requests?":"Delete requests older than "+days+" days?",
+                "Confirm permanent deletion",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            _store.RemoveBefore(days==0?DateTime.MaxValue:DateTime.Now.AddDays(-days));
+            savedRange.Clear();_events.Clear();
+            foreach(var entry in _store.LoadRecent(5000))_events.Add(entry);
+            DomainTimeFilter.SelectedIndex=4;
+            RefreshDomainAnalytics();UpdateCounts();
+            profile.Children.Clear();
+            profile.Children.Add(LabelText("Reopen the device to refresh its DNS history."));
+            MessageBox.Show("Saved DNS history updated.","NetWatch");
         }
         void InitHealth()
         {
