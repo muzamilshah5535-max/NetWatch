@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
       - name: Build and verify Android preview
         working-directory: android
         run: |
