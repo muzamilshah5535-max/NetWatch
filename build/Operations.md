@@ -1,4 +1,4 @@
-# NetWatch 0.6.2 • Windows preview
+# NetWatch 0.6.3 • Windows preview
 
 Install with NetWatch-Setup.exe or extract the portable ZIP and run NetWatch.exe on Windows with .NET Framework 4.8. Back up %LOCALAPPDATA%\NetWatch before testing. Both packages share that folder.
 
@@ -15,3 +15,5 @@ Use DNS history for a custom local date range or to clear old requests after sto
 
 Version 0.6.2 adds a language menu, right-to-left navigation, light and dark appearance and a circular help button for the active section. Local network mode works without router credentials. It combines LAN observations with saved router records and cannot validate device status or traffic. Huawei is the only live router integration. Technical messages and some controls remain in English.
 Version 0.6.2 introduces a scrollable navigation rail, local inventory summary, improved grid contrast and device search feedback.
+
+Version 0.6.3 adds the new shield icon, dashboard shortcuts and Ctrl+F for device search.
