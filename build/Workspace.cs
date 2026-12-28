@@ -215,7 +215,7 @@ Setup & limits|Review monitoring requirements before changing client DNS.|ڈی �
         }
         void SetupWorkspace()
         {
-            var order=new[]{"Apps on this PC","\uE71D"},{"Dashboard","Devices","Apps on this PC","Device profile","Routers","Topology","Network health","Traffic","Data usage","DNS monitor","Domains","DNS history","Alerts & reports","Setup & limits"};
+            var order=new[]{"Dashboard","Devices","Apps on this PC","Device profile","Routers","Topology","Network health","Traffic","Data usage","DNS monitor","Domains","DNS history","Alerts & reports","Setup & limits"};
             var pages=WorkspaceTabs.Items.Cast<TabItem>().OrderBy(x=>Array.IndexOf(order,(string)x.Header)).ToList();
             WorkspaceTabs.Items.Clear();
             foreach(var page in pages)WorkspaceTabs.Items.Add(page);
