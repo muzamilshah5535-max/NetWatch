@@ -7,7 +7,7 @@ def tap(label,click=True):
         adb('uiautomator','dump','/sdcard/ui.xml')
         root=ET.fromstring(adb('cat','/sdcard/ui.xml'))
         for node in root.iter('node'):
-            if label.lower() in node.get('text','').lower():
+            if label.lower() in node.get('text','').lower() and (label not in ('SAVE','DELETE','REMOVE') or node.get('class')=='android.widget.Button'):
                 if click:
                     a,b,c,d=map(int,re.findall(r'\d+',node.attrib['bounds']))
                     adb('input','tap',str((a+c)//2),str((b+d)//2))
