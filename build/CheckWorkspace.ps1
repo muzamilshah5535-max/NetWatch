@@ -73,6 +73,14 @@ $timer.Interval=[TimeSpan]::FromMinutes(5)
 $timer.Start()
 $type.GetMethod('StopButton_Click',$flags).Invoke($window,@($null,$null))
 if($disposed.GetValue($client) -or !$timer.IsEnabled){throw 'DNS Stop broke router polling'}
+$delta=$type.GetMethod('RateDelta',$static)
+$rates=$delta.Invoke($null,@([long]100,[long]200,[long]1100,[long]700,[double]2))
+if($rates[0] -ne 500 -or $rates[1] -ne 250){throw 'Adapter rate calculation failed'}
+foreach($seconds in 0,10){
+    if($null -ne $delta.Invoke($null,@([long]10,[long]20,[long]50,[long]90,[double]$seconds))){throw 'Invalid sample gap accepted'}
+}
+if($null -ne $delta.Invoke($null,@([long]100,[long]200,[long]50,[long]300,[double]2))){throw 'Counter reset accepted'}
+Write-Host 'Windows adapter delta, gap and reset tests passed'
 $window.Close()
 if(!$disposed.GetValue($client) -or $timer.IsEnabled){throw 'Shutdown leaked router resources'}
-Write-Host 'DNS stop isolation and window shutdown passed' 
+Write-Host 'DNS stop isolation and window shutdown passed'
