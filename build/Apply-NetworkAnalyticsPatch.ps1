@@ -479,12 +479,11 @@ if (-not $refreshMethod.Contains('RefreshDomainDeviceIdentitySnapshot();')) {
 }
 
 # Shut down background polling and the authenticated router client when the window closes.
-$closedMarker = '            _monitor.Stop();'
+$closedMarker = '            base.OnClosed(e);'
 if (-not $main.Contains('if (_routerAutoRefreshTimer != null) _routerAutoRefreshTimer.Stop();')) {
     if (-not $main.Contains($closedMarker)) { throw 'Could not locate MainWindow shutdown handler.' }
     $main = $main.Replace($closedMarker,
         '            if (_routerAutoRefreshTimer != null) _routerAutoRefreshTimer.Stop();' + [string][char]10 +
-        '            if (_huaweiRouter != null) _huaweiRouter.Dispose();' + [string][char]10 +
         $closedMarker)
 }
 
