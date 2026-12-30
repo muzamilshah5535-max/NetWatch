@@ -114,6 +114,7 @@ if (-not $main.Contains('private async void ConnectHuaweiRouterButton_Click')) {
 
                 if (_huaweiRouter != null) _huaweiRouter.Dispose();
                 _huaweiRouter = candidate;
+                previousRates.Clear();
                 candidate = null;
                 ApplyRouterDevices(found);
                 RouterPasswordBox.Clear();
@@ -151,7 +152,10 @@ if (-not $main.Contains('private async void ConnectHuaweiRouterButton_Click')) {
             }
             catch (Exception ex)
             {
+                previousRates.Clear();
                 RouterStatusText.Text = "Router refresh failed: " + ex.Message;
+                routerRefreshFailed = true;
+                RefreshOperations();
             }
             finally
             {
@@ -237,10 +241,10 @@ if (-not $main.Contains('RouterDeviceCount.Text')) {
     $main = $main.Replace($countMarker, $countMarker + [string][char]10 + '            RouterDeviceCount.Text = _routerDeviceCache.Count.ToString();')
 }
 
-$closeMarker = '            _monitor.Stop();'
-if (-not $main.Contains('if (_huaweiRouter != null) _huaweiRouter.Dispose();')) {
-    $main = $main.Replace($closeMarker, $closeMarker + [string][char]10 + '            if (_huaweiRouter != null) _huaweiRouter.Dispose();')
-}
+# Only window shutdown owns router disposal. DNS Stop is independent.
+$closeMarker = '            base.OnClosed(e);'
+if (-not $main.Contains($closeMarker)) { throw 'Missing window shutdown marker.' }
+$main = $main.Replace($closeMarker, '            if (_huaweiRouter != null) { _huaweiRouter.Dispose(); _huaweiRouter = null; }' + [string][char]10 + $closeMarker)
 [IO.File]::WriteAllText($mainPath, $main, (New-Object System.Text.UTF8Encoding($false)))
 
 # Filter subnet broadcast / multicast / all-ones MAC entries in the ARP scan.
