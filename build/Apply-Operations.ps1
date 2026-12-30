@@ -13,7 +13,7 @@ Replace-Required 'NetWatch.csproj' '</Project>' '<ItemGroup><Reference Include="
 Replace-Required 'MainWindow.xaml.cs' 'InitializeComponent();' 'InitializeComponent(); Loaded += (sender,args) => InitializeOperations();'
 Replace-Required 'MainWindow.xaml.cs' 'RecordTrafficSnapshot(found);' 'RecordTrafficSnapshot(found); OperationsSnapshot();'
 Replace-Required 'MainWindow.xaml.cs' '_routerAutoRefreshTimer.Stop();' '_routerAutoRefreshTimer.Stop(); previousRates.Clear();'
-Replace-Required 'Properties\AssemblyInfo.cs' '0.5.15.0' '0.6.4.0'
+Replace-Required 'Properties\AssemblyInfo.cs' '0.5.15.0' '0.6.5.0'
 $tabs=@'
 <TabControl x:Name="WorkspaceTabs" Grid.Row="1" TabStripPlacement="Left" Background="#F2F6FC" BorderThickness="0" Margin="0">
     <TabControl.Template>
@@ -62,10 +62,10 @@ $tabs=@'
 '@
 Replace-Required 'MainWindow.xaml' '<TabControl Grid.Row="1" Margin="18">' $tabs
 Replace-Required 'MainWindow.xaml' 'Header="Overview"' 'Header="DNS monitor"'
-Replace-Required 'MainWindow.xaml' 'Home network visibility' 'Network operations   /   0.6.4'
+Replace-Required 'MainWindow.xaml' 'Home network visibility' 'Network operations   /   0.6.5'
 Replace-Required 'MainWindow.xaml' 'Header="Device status" Binding="{Binding Status}" Width="105"/>' 'Header="Router status" Binding="{Binding Status}" Width="105"/><DataGridTextColumn Header="LAN" Binding="{Binding LanCheck}" Width="110"/><DataGridTextColumn Header="Internet" Binding="{Binding InternetCheck}" Width="90"/>'
 $view=Join-Path $src 'MainWindow.xaml'
-[IO.File]::WriteAllText($view,[IO.File]::ReadAllText($view).Replace('0.5.15','0.6.4'))
+[IO.File]::WriteAllText($view,[IO.File]::ReadAllText($view).Replace('0.5.15','0.6.5'))
 [xml]$xml=[IO.File]::ReadAllText($view)
 Copy-Item (Join-Path $PSScriptRoot 'Operations.md') (Join-Path $env:SOURCE_DIR 'README.md') -Force
 Replace-Required 'MainWindow.xaml' '<ComboBoxItem Content="Last 7 days"/>' '<ComboBoxItem Content="Last 7 days"/><ComboBoxItem Content="Saved dates" ToolTip="Load a range in DNS history first"/>'
@@ -120,7 +120,7 @@ Replace-Required 'MainWindow.xaml' '<Ellipse x:Name="StatusDot"' $actions
 Replace-Required 'MainWindow.xaml' '<RowDefinition Height="30"/>' '<RowDefinition Height="0"/>'
 Replace-Required 'MainWindow.xaml' '<RowDefinition Height="76"/>' '<RowDefinition Height="68"/>'
 Replace-Required 'MainWindow.xaml' 'x:Name="HeaderStatus"' 'x:Name="HeaderStatus" MaxWidth="235" TextTrimming="CharacterEllipsis"'
-Replace-Required 'MainWindow.xaml' 'Text="Network operations   /   0.6.4"' 'Text="Network operations   /   0.6.4" Margin="54,0,0,0"'
+Replace-Required 'MainWindow.xaml' 'Text="Network operations   /   0.6.5"' 'Text="Network operations   /   0.6.5" Margin="54,0,0,0"'
 
 $ico=[Convert]::FromBase64String([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'NetWatch.ico.b64')))
 [IO.File]::WriteAllBytes((Join-Path $src 'Assets\NetWatch.ico'),$ico)
