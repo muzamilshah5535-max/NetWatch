@@ -11,7 +11,11 @@ namespace NetWatch
 {
     public partial class MainWindow
     {
-        const string Strings=@"Apps on this PC|اس کمپیوٹر کی ایپس|تطبيقات الحاسوب|Apps de este PC
+        const string Strings=@"Bandwidth|بینڈوڈتھ|عرض النطاق|Ancho de banda
+Refresh adapters|اڈاپٹر تازہ کریں|تحديث المحولات|Actualizar adaptadores
+Reset session|سیشن دوبارہ شروع کریں|إعادة ضبط الجلسة|Reiniciar sesión
+Copy summary|خلاصہ نقل کریں|نسخ الملخص|Copiar resumen
+Apps on this PC|اس کمپیوٹر کی ایپس|تطبيقات الحاسوب|Apps de este PC
 Refresh|تازہ کریں|تحديث|Actualizar
 Search|تلاش|بحث|Buscar
 Every 5 seconds|ہر پانچ سیکنڈ|كل ٥ ثوانٍ|Cada 5 segundos
@@ -89,7 +93,8 @@ Use local inventory without a router login.|راؤٹر لاگ ان کے بغیر
 Help|مدد|مساعدة|Ayuda
 Dark|گہرا|داكن|Oscuro
 Light|ہلکا|فاتح|Claro";
-        const string HelpRows=@"Apps on this PC|Counts local TCP connections by process. Refresh stops when you leave.|مقامی پروگرام کے ٹی سی پی کنکشن۔ صفحہ بدلنے پر نگرانی رک جاتی ہے۔|اتصالات هذا الحاسوب حسب العملية. يتوقف التحديث عند المغادرة.|Conexiones TCP locales por proceso. La actualización se detiene al salir.
+        const string HelpRows=@"Bandwidth|Measures one Windows adapter while this page is open. Router counters are separate.|یہ صفحہ کمپیوٹر کے ایک اڈاپٹر کی رفتار دکھاتا ہے۔|قياس محول واحد على هذا الحاسوب فقط.|Mide un adaptador local mientras esta página está abierta.
+Apps on this PC|Counts local TCP connections by process. Refresh stops when you leave.|مقامی پروگرام کے ٹی سی پی کنکشن۔ صفحہ بدلنے پر نگرانی رک جاتی ہے۔|اتصالات هذا الحاسوب حسب العملية. يتوقف التحديث عند المغادرة.|Conexiones TCP locales por proceso. La actualización se detiene al salir.
 Dashboard|Double-click a row for details. Local observations do not confirm online status.|تفصیل کے لیے دو بار کلک کریں۔ مقامی فہرست آن لائن ہونے کا ثبوت نہیں۔|انقر مرتين للتفاصيل. الرصد المحلي لا يثبت الاتصال.|Haz doble clic para ver detalles. La detección local no confirma conexión.
 Devices|Refresh local network observations. Names may be unavailable.|مقامی فہرست تازہ کریں۔ نام دستیاب نہ بھی ہوں۔|حدّث الرصد المحلي. قد لا تتوفر الأسماء.|Actualiza la lista local. Puede faltar el nombre.
 Routers|Use local mode without credentials. Huawei sync reads device status. Auto-refresh samples rates.|مقامی موڈ میں پاس ورڈ درکار نہیں۔ ہواوے سے حالت اور رفتار ملتی ہے۔|الوضع المحلي بلا كلمة مرور. مزامنة هواوي تقرأ الحالة والسرعة.|El modo local no pide claves. Huawei permite consultar estado y tasas.
@@ -215,14 +220,14 @@ Setup & limits|Review monitoring requirements before changing client DNS.|ڈی �
         }
         void SetupWorkspace()
         {
-            var order=new[]{"Dashboard","Devices","Apps on this PC","Device profile","Routers","Topology","Network health","Traffic","Data usage","DNS monitor","Domains","DNS history","Alerts & reports","Setup & limits"};
+            var order=new[]{"Dashboard","Devices","Apps on this PC","Device profile","Routers","Topology","Network health","Bandwidth","Traffic","Data usage","DNS monitor","Domains","DNS history","Alerts & reports","Setup & limits"};
             var pages=WorkspaceTabs.Items.Cast<TabItem>().OrderBy(x=>Array.IndexOf(order,(string)x.Header)).ToList();
             WorkspaceTabs.Items.Clear();
             foreach(var page in pages)WorkspaceTabs.Items.Add(page);
             WorkspaceTabs.SelectedIndex=0;
             var icons=new Dictionary<string,string>{
                 {"Apps on this PC","\uE71D"},{"Dashboard","\uE80F"},{"Devices","\uE772"},{"Routers","\uE968"},{"Domains","\uE774"},
-                {"Traffic","\uE9D9"},{"Data usage","\uE9D2"},{"DNS monitor","\uE9D9"},{"DNS history","\uE81C"},
+                {"Bandwidth","\uEC4A"},{"Traffic","\uE9D9"},{"Data usage","\uE9D2"},{"DNS monitor","\uE9D9"},{"DNS history","\uE81C"},
                 {"Topology","\uEC27"},{"Network health","\uE95E"},{"Device profile","\uE77B"},
                 {"Alerts & reports","\uEA8F"},{"Setup & limits","\uE713"}};
             foreach(TabItem page in WorkspaceTabs.Items){
