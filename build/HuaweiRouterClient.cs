@@ -412,6 +412,7 @@ namespace NetWatch
                     ConnectionDuration = SafeValue(args[8]),
                     DeviceType = args.Length > 12 ? SafeValue(args[12]) : String.Empty,
                     UserSpecifiedDeviceType = args.Length > 14 ? SafeValue(args[14]) : String.Empty,
+                    RateFormat = RateFields(isNew,args),
                     LeaseTimeRemaining = args.Length > 15 ? ParseOptionalRate(args[15]) : null,
                     TrafficSendRateBytesPerSecond = !isNew && args.Length > 16 ? ParseOptionalRate(args[16]) : null,
                     TrafficReceiveRateBytesPerSecond = !isNew && args.Length > 17 ? ParseOptionalRate(args[17]) : null
@@ -459,6 +460,18 @@ namespace NetWatch
                 String.Equals(status, "inactive", StringComparison.OrdinalIgnoreCase))
                 return "Offline";
             return "Not reported";
+        }
+
+        internal static string RateFields(bool newer,string[] args)
+        {
+            string prefix=(newer?"USERDeviceNew":"USERDevice")+" ("+args.Length+" fields) • ";
+            if(newer)return prefix+"No verified rate mapping for this format";
+            if(args.Length<17)return prefix+"Rate fields absent";
+            if(args.Length==17)return prefix+"Only one rate field present";
+            var sent=ParseOptionalRate(args[16]);
+            var received=ParseOptionalRate(args[17]);
+            if(!sent.HasValue || !received.HasValue)return prefix+"Empty or unrecognized rate value";
+            return prefix+((sent.Value==0 && received.Value==0)?"Both rates zero":"Valid rate pair");
         }
 
         private static long? ParseOptionalRate(string value)
@@ -529,6 +542,7 @@ namespace NetWatch
         public string DeviceType { get; set; }
         public string UserSpecifiedDeviceType { get; set; }
         public long? LeaseTimeRemaining { get; set; }
+        public string RateFormat { get; set; }
         public long? TrafficSendRateBytesPerSecond { get; set; }
         public long? TrafficReceiveRateBytesPerSecond { get; set; }
     }
