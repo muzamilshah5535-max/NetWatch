@@ -1,4 +1,4 @@
-# NetWatch 0.6.5 • Windows preview
+# NetWatch 0.6.6 • Windows preview
 
 Install with NetWatch-Setup.exe or extract the portable ZIP and run NetWatch.exe on Windows with .NET Framework 4.8. Back up %LOCALAPPDATA%\NetWatch before testing. Both packages share that folder.
 
@@ -20,3 +20,4 @@ Version 0.6.3 adds the new shield icon, dashboard shortcuts and Ctrl+F for devic
 
 Apps on this PC shows established non-loopback TCP connections per local process. Optional refresh stops when leaving. Only manual CSV export saves these observations.
 DNS Stop now leaves router synchronization running. Dashboard separates local-only and unverified router records and explains missing rate samples. Failed refreshes interrupt usage estimates.
+Bandwidth shows live rates for one local Windows adapter every two seconds while open. Copy summary provides counts and parser diagnostics only. No other device traffic is inferred.
