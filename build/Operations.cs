@@ -106,7 +106,7 @@ namespace NetWatch
             if(profileTab!=null)return;
             Width=Math.Min(1260,SystemParameters.WorkArea.Width);
             Height=Math.Min(810,SystemParameters.WorkArea.Height);
-            Title="NetWatch 0.6.5  •  Network operations";
+            Title="NetWatch 0.6.6  •  Network operations";
             try
             {
                 Directory.CreateDirectory(OpsDir);
@@ -181,7 +181,7 @@ namespace NetWatch
             open.Visibility=Visibility.Collapsed;
             open.ToolTip="Double-click a device or select a row to inspect it.";
             inventory.SelectionChanged+=(sender,args)=>open.Visibility=inventory.SelectedItem!=null?Visibility.Visible:Visibility.Collapsed;
-            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,ActionButton("Routers",()=>Navigate("Routers")),ActionButton("Apps on this PC",()=>Navigate("Apps on this PC")),open));
+            dashboard.Children.Add(Row(LabelText("Find a device"),searchDevices,ActionButton("Routers",()=>Navigate("Routers")),ActionButton("Bandwidth",()=>Navigate("Bandwidth")),open));
             dashboard.Children.Add(resultsLabel);
             dashboard.Children.Add(emptyInventory);
             dashboard.Children.Add(inventory);
@@ -205,6 +205,7 @@ namespace NetWatch
                 ActionButton("Inventory CSV",ExportInventory),ActionButton("Print / PDF",PrintReport)));
             logPage.Children.Add(logView);
             InitPrivacy();
+            InitBandwidth();
             InitApps();
             InitHealth();
             RefreshOperations();
@@ -395,7 +396,7 @@ namespace NetWatch
             if(routerRefreshFailed)return "Showing saved data. Check Routers and retry the refresh.";
             if(lastSync==default(DateTime))return "Connect in Routers to check whether per-device rates are available.";
             if(_devicePresence.OnlineCount==0)return "No router-confirmed online devices in this snapshot.";
-            return "No complete upload and download rates for online devices in this snapshot. Usage cannot be calculated from it.";
+            return "No complete upload and download rates for online devices in this snapshot. Open Bandwidth for details and this PC’s live rates.";
         }
         void RefreshUsage()
         {
