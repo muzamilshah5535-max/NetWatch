@@ -190,6 +190,12 @@ namespace NetWatch.Tests
                 "new USERDeviceNew(\"InternetGatewayDevice.LANDevice.1.Hosts.Host.6\",\"192.168.100.25\",\"--\",\"SSID5\",\"IPv4\",\"Mobile\",\"Offline\",\"WIFI\",\"\",\"--\",\"1\",\"1\",\"Mobile\",\"PHONE-KITCHEN\",\"0\",\"0\",\"aa:bb:cc:dd:ee:26\");" +
                 "</script>";
             IList<HuaweiRouterDevice> devices = HuaweiRouterClient.ParseDevices(page);
+            Check(devices.Any(d=>d.RateFormat.Contains("Valid rate pair")), "valid pair recognized");
+            Check(devices.Any(d=>d.RateFormat.Contains("Both rates zero")), "zero is not missing");
+            Check(devices.Any(d=>d.RateFormat.Contains("No verified rate mapping")), "new schema MAC excluded");
+            Check(HuaweiRouterClient.RateFields(false,new string[16]).Contains("absent"),"short schema");
+            Check(HuaweiRouterClient.RateFields(false,new string[17]).Contains("Only one"),"partial schema");
+            Check(HuaweiRouterClient.RateFields(false,new string[18]).Contains("unrecognized"),"empty rates");
             Check(devices.Count == 3, "filters invalid MAC and limited-broadcast rows while accepting USERDeviceNew");
             Check(devices.Any(d => d.IpAddress == "192.168.100.22" && d.Host == "DESKTOP-OFFICE" &&
                 d.MacAddress == "aa:bb:cc:dd:ee:02" && d.Port == "LAN1" && d.DeviceType == "Computer"),
