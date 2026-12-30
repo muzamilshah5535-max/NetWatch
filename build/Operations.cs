@@ -43,6 +43,7 @@ namespace NetWatch
         readonly DispatcherTimer healthTimer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(1)};
         TabItem profileTab;
         DateTime lastSync;
+        bool routerRefreshFailed;
         bool checking;
         string healthSummary="Run a check in Network health";
         string lastHealth;
@@ -105,7 +106,7 @@ namespace NetWatch
             if(profileTab!=null)return;
             Width=Math.Min(1260,SystemParameters.WorkArea.Width);
             Height=Math.Min(810,SystemParameters.WorkArea.Height);
-            Title="NetWatch 0.6.4  •  Network operations";
+            Title="NetWatch 0.6.5  •  Network operations";
             try
             {
                 Directory.CreateDirectory(OpsDir);
@@ -266,7 +267,11 @@ namespace NetWatch
                     foreach(var v in Usage.Between(id,lastSync,now,before.Down,before.Up,rate.Down,rate.Up,gap))AddUsage(v);
             }
             previousRates=auto?current:new Dictionary<string,Rate>();
-            if(lastSync==default(DateTime))inventory.ItemsSource=null;
+            if(lastSync==default(DateTime)){
+                inventory.ItemsSource=null;
+                inventory.Columns.Clear();
+            }
+            routerRefreshFailed=false;
             lastSync=now;
             foreach(var group in _devicePresence.Items.Where(d=>d.Status=="Online" && !String.IsNullOrWhiteSpace(d.IpAddress)).GroupBy(d=>d.IpAddress))
                 if(group.Select(d=>d.MacAddress).Distinct().Count()>1 && !conflicts.Contains(group.Key))Note("Possible IP conflict • "+group.Key);
@@ -329,7 +334,7 @@ namespace NetWatch
             FillInventory();
             chartPanel.Children.Clear();
             var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=4};
-            var latest=graph.LastOrDefault();
+            var latest=routerRefreshFailed?null:graph.LastOrDefault();
             if(lastSync==default(DateTime)){
                 var local=Combined();
                 cards.Columns=3;
@@ -344,7 +349,11 @@ namespace NetWatch
             }
             chartPanel.Children.Add(cards);
             chartPanel.Children.Add(LabelText(lastSync==default(DateTime)?"Local observations only. Connect a router to verify status and rates.":
-                "Snapshot "+lastSync.ToString("g")+"   •   Other states "+_devicePresence.OtherCount+"   •   Rates from reporting devices only",13));
+                (routerRefreshFailed?"Refresh failed • Last successful sync ":"Snapshot ")+lastSync.ToString("G")+
+                "   •   Unverified router records "+_devicePresence.OtherCount+"   •   Local only "+(Combined().Count-_devicePresence.Items.Count)+
+                (latest==null?"":"   •   Rates from reporting devices only"),13));
+            if(lastSync!=default(DateTime) && latest==null)
+                chartPanel.Children.Add(LabelText(RateNotice(),13));
             if(graph.Any(x=>x!=null)){
                 chartPanel.Children.Add(LabelText("↓ Download  ·  turquoise       ↑ Upload  ·  blue       /       "+graph.Count+" samples",12));
                 chartPanel.Children.Add(Chart(graph));
@@ -382,6 +391,12 @@ namespace NetWatch
             public string Total{get;set;} public string Coverage{get;set;}
         }
         List<UsageRow> usageRows=new List<UsageRow>();
+        string RateNotice(){
+            if(routerRefreshFailed)return "Showing saved data. Check Routers and retry the refresh.";
+            if(lastSync==default(DateTime))return "Connect in Routers to check whether per-device rates are available.";
+            if(_devicePresence.OnlineCount==0)return "No router-confirmed online devices in this snapshot.";
+            return "No complete upload and download rates for online devices in this snapshot. Usage cannot be calculated from it.";
+        }
         void RefreshUsage()
         {
             usageRows.Clear();
@@ -397,7 +412,9 @@ namespace NetWatch
                     Coverage=TimeSpan.FromSeconds(g.Sum(x=>x.Seconds)).ToString(@"d\.hh\:mm\:ss")});
             }
             usageGrid.ItemsSource=usageRows;
-            usageTotal.Text=rows.Count==0?"No measured intervals. Enable router auto-refresh and wait for two valid samples.":
+            usageTotal.Text=rows.Count==0?(routerRefreshFailed || graph.LastOrDefault()==null ? RateNotice() :
+                RouterAutoRefreshCheckBox.IsChecked!=true ? "Enable auto-refresh in Routers to collect usage intervals." :
+                "No usage in this date range. Each device needs two consecutive rate samples with a valid MAC.") :
                 "Estimated total   "+Bytes(rows.Sum(x=>x.Down+x.Up))+"     /     "+usageRows.Count+" devices";
         }
         string[] Metadata(DevicePresenceRecord d)
@@ -672,7 +689,7 @@ namespace NetWatch
                 });
                 healthSummary=DateTime.Now.ToString("HH:mm:ss")+"   "+result[0];
                 health.Text=healthSummary+Environment.NewLine+result[1];
-                if(lastHealth!=result[2])Note(healthSummary);
+                if(lastHealth!=result[2])Note(result[0]);
                 lastHealth=result[2];RefreshOperations();
             }catch(Exception ex){health.Text=ex.Message;}finally{checking=false;}
         }
