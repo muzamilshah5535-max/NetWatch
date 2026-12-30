@@ -64,4 +64,15 @@ $static=[Reflection.BindingFlags]'NonPublic,Static'
 $rows=$type.GetMethod('AppSnapshot',$static).Invoke($null,$null)
 foreach($entry in $rows){if($entry.Connections -ne ($entry.IPv4+$entry.IPv6)){throw 'App connection total mismatch'}}
 Write-Host 'Windows local TCP snapshot passed'
+# No network call or real credentials. Simulate an active client and pending timer.
+$client=New-Object NetWatch.HuaweiRouterClient('192.168.100.1','fixture','fixture',$false)
+$disposed=$client.GetType().GetField('_disposed',$flags)
+$type.GetField('_huaweiRouter',$flags).SetValue($window,$client)
+$timer=$type.GetField('_routerAutoRefreshTimer',$flags).GetValue($window)
+$timer.Interval=[TimeSpan]::FromMinutes(5)
+$timer.Start()
+$type.GetMethod('StopButton_Click',$flags).Invoke($window,@($null,$null))
+if($disposed.GetValue($client) -or !$timer.IsEnabled){throw 'DNS Stop broke router polling'}
 $window.Close()
+if(!$disposed.GetValue($client) -or $timer.IsEnabled){throw 'Shutdown leaked router resources'}
+Write-Host 'DNS stop isolation and window shutdown passed' 
